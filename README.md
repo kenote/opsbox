@@ -1,3 +1,6 @@
+![CI](https://github.com/kenote/opsbox/actions/workflows/ci.yml/badge.svg)
+![Release](https://github.com/kenote/opsbox/actions/workflows/release.yml/badge.svg)
+
 # OpsBox · 本地运维台
 
 在本地跑的单用户运维工具：读取本机 SSH 私钥，连上 VPS 做基础环境部署、系统信息采集、应用一键安装、站点与文件管理。**程序跑在你自己的电脑，不部署到 VPS；被管服务器不需要装 agent。**

@@ -24,6 +24,10 @@ jobs:
             arch: amd64
           - os: darwin
             arch: arm64
+          - os: windows
+            arch: amd64
+          - os: windows
+            arch: arm64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -37,18 +41,31 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
-            -o dist/opsbox ./cmd/opsbox
-          go build -trimpath -ldflags "-s -w" -o dist/opsboxctl ./cmd/opsboxctl
+          if [ "$GOOS" = "windows" ]; then
+            go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
+              -o dist/opsbox.exe ./cmd/opsbox
+            go build -trimpath -ldflags "-s -w" -o dist/opsboxctl.exe ./cmd/opsboxctl
+          else
+            go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
+              -o dist/opsbox ./cmd/opsbox
+            go build -trimpath -ldflags "-s -w" -o dist/opsboxctl ./cmd/opsboxctl
+          fi
       - name: package
         run: |
           cd dist
-          tar -czf "opsbox_${GITHUB_REF_NAME}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz" opsbox opsboxctl
-          rm -f opsbox opsboxctl
+          if [ "${{ matrix.os }}" = "windows" ]; then
+            zip -q "opsbox_${GITHUB_REF_NAME}_${{ matrix.os }}_${{ matrix.arch }}.zip" opsbox.exe opsboxctl.exe
+            rm -f opsbox.exe opsboxctl.exe
+          else
+            tar -czf "opsbox_${GITHUB_REF_NAME}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz" opsbox opsboxctl
+            rm -f opsbox opsboxctl
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: opsbox-${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
           if-no-files-found: error
 
   release:
@@ -63,10 +80,11 @@ jobs:
       - name: checksums
         run: |
           cd dist
-          sha256sum *.tar.gz > checksums.txt
+          sha256sum *.tar.gz *.zip > checksums.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/*.tar.gz
+            dist/*.zip
             dist/checksums.txt
           generate_release_notes: true

@@ -29,24 +29,27 @@
 
 ### 方式一：下载预编译包
 
-从 [Releases](https://github.com/kenote/opsbox/releases/latest) 按平台下载 `opsbox_<版本>_<系统>_<架构>.tar.gz`，解压得到 `opsbox` 与 `opsboxctl`：
+从 [Releases](https://github.com/kenote/opsbox/releases/latest) 按平台下载：macOS / Linux 是 `opsbox_<版本>_<系统>_<架构>.tar.gz`，Windows 是 `opsbox_<版本>_windows_<架构>.zip`。
 
 ```bash
-tar -xzf opsbox_v0.3.0_darwin_arm64.tar.gz
+# macOS / Linux
+tar -xzf opsbox_v0.3.1_darwin_arm64.tar.gz
 ./opsbox
 ```
 
-macOS 未签名，首次打开若被拦截，执行一次：
-
-```bash
-xattr -d com.apple.quarantine ./opsbox
+```powershell
+# Windows PowerShell
+Expand-Archive opsbox_v0.3.1_windows_amd64.zip -DestinationPath .
+.\opsbox.exe
 ```
+
+macOS 未签名，首次打开若被拦截，执行一次 `xattr -d com.apple.quarantine ./opsbox`；Windows 若弹 SmartScreen，点「更多信息 → 仍要运行」。
 
 如需校验下载完整性，对比同页的 `checksums.txt`。
 
 ### 方式二：从源码构建
 
-需要 Go 1.23+（`go.mod` 里的最低版本）。
+需要 Go 1.23+（`go.mod` 里的最低版本）。Windows 用 `go build -o bin\opsbox.exe ./cmd\opsbox`，`make` 目标仅适用于 macOS/Linux。
 
 ```bash
 git clone https://github.com/kenote/opsbox.git

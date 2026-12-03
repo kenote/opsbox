@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -555,7 +556,24 @@ func (s *Server) listKeys(w http.ResponseWriter, r *http.Request) {
 }
 
 type scanReq struct {
-	Dirs []string `json:"dirs"`
+	Dirs flexStrings `json:"dirs"`
+}
+
+// flexStrings 兼容 ["a","b"] 与 "a,b" 两种写法。
+type flexStrings []string
+
+func (f *flexStrings) UnmarshalJSON(b []byte) error {
+	var arr []string
+	if err := json.Unmarshal(b, &arr); err == nil {
+		*f = arr
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*f = splitDirs(s)
+		return nil
+	}
+	return fmt.Errorf("dirs 必须是字符串或字符串数组")
 }
 
 func (s *Server) scanKeys(w http.ResponseWriter, r *http.Request) {

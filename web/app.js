@@ -1504,7 +1504,7 @@ async function viewKeys() {
       <div class="page-sub">只读引用本地目录里的私钥文件，不复制、不上传、明文不入库</div></div></div>
     <div class="card" style="margin-bottom:16px"><div class="card-body">
       <div class="form-row">
-        <div class="grow"><label>扫描目录</label><input id="scanDirs" value="${esc(S.settings.ssh_dirs || '')}" placeholder="留空默认 ~/.ssh；多个目录用英文逗号分隔"></div>
+        <div class="grow"><label>扫描目录</label><input id="scanDirs" value="${esc(S.settings.scan_dirs || '')}" placeholder="留空默认 ~/.ssh；多个目录用英文逗号分隔"></div>
         <button class="btn pri" data-act="scanKeys">开始扫描</button>
       </div>
       <div class="small muted" style="margin-top:8px">权限过宽的私钥只会提示，不会自动改权限。</div>
@@ -1570,7 +1570,7 @@ async function viewSettings() {
           <input id="sEmail" value="${esc(S.settings.caddy_email || '')}" placeholder="admin@example.com">
           <div class="small muted" style="margin-top:4px">申请 Let's Encrypt 证书时使用，需为可用邮箱。</div></div>
         <div class="full"><label>默认私钥扫描目录</label>
-          <input id="sDirs" value="${esc(S.settings.ssh_dirs || '')}" placeholder="留空默认 ~/.ssh；多个目录逗号分隔"></div>
+          <input id="sDirs" value="${esc(S.settings.scan_dirs || '')}" placeholder="留空默认 ~/.ssh；多个目录逗号分隔"></div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:18px"><button class="btn pri" data-act="saveSettings">保存</button></div>
     </div></div>
@@ -3403,9 +3403,11 @@ async function editKey(id) {
 }
 
 async function scanKeys() {
-  const dirs = $('#scanDirs') ? $('#scanDirs').value.trim() : '';
+  const raw = $('#scanDirs') ? $('#scanDirs').value.trim() : '';
+  const dirs = raw.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
   try {
     const res = await api('/keys/scan', { method: 'POST', body: { dirs } });
+    S.settings.scan_dirs = dirs.join(',');
     const errs = res.errors || [];
     toast(`扫描完成：${(res.keys || []).length} 把私钥` + (errs.length ? `，${errs.length} 个错误` : ''), errs.length ? 'bad' : 'ok');
     if (errs.length) console.warn('扫描错误', errs);
@@ -3414,7 +3416,7 @@ async function scanKeys() {
 }
 
 async function saveSettings() {
-  const body = { caddy_email: $('#sEmail').value.trim(), ssh_dirs: $('#sDirs').value.trim() };
+  const body = { caddy_email: $('#sEmail').value.trim(), scan_dirs: $('#sDirs').value.trim() };
   try { await api('/settings', { method: 'PUT', body }); toast('已保存', 'ok'); route(); }
   catch (e) { toast(e.message, 'bad'); }
 }

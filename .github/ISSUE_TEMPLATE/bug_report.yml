@@ -1,0 +1,49 @@
+name: Bug 反馈
+description: 功能不符合预期、报错或界面异常
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请确认已用最新 Release 复现，且没有粘贴真实密码、私钥或令牌。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      placeholder: v0.3.0 / 自己编译的 commit
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行环境
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (amd64)
+        - Linux (arm64)
+        - Docker
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: 1. … 2. … 3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: 去掉 token、IP、密码等敏感信息
+      render: shell
+    validations:
+      required: false

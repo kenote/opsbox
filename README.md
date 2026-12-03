@@ -27,6 +27,25 @@
 
 ## 快速开始
 
+### 方式一：下载预编译包
+
+从 [Releases](https://github.com/kenote/opsbox/releases/latest) 按平台下载 `opsbox_<版本>_<系统>_<架构>.tar.gz`，解压得到 `opsbox` 与 `opsboxctl`：
+
+```bash
+tar -xzf opsbox_v0.3.0_darwin_arm64.tar.gz
+./opsbox
+```
+
+macOS 未签名，首次打开若被拦截，执行一次：
+
+```bash
+xattr -d com.apple.quarantine ./opsbox
+```
+
+如需校验下载完整性，对比同页的 `checksums.txt`。
+
+### 方式二：从源码构建
+
 需要 Go 1.23+（`go.mod` 里的最低版本）。
 
 ```bash
@@ -56,6 +75,7 @@ make build     # 产出 bin/opsbox 与 bin/opsboxctl
 - 私钥只在原地读取（类型/位数/指纹/passphrase 标记），不复制、不上传。
 - 主机首次连接记录 SSH 主机密钥指纹（TOFU），之后不匹配直接拒绝。
 - 应用参数里的密钥类字段在本地加密保存。
+- 安全模型与漏洞报告方式见 [SECURITY.md](SECURITY.md)。
 
 ## 内置应用包
 
@@ -91,6 +111,16 @@ make build     # 构建两个二进制
 ```
 
 前端是 `web/app.js + styles.css + index.html`，通过 `go:embed` 打包，改完重新 `make build` 即可，没有 node 构建步骤。
+
+## 常见问题
+
+**为什么不做成 SaaS / 远程代理？** 私钥不出本机，服务器也不需要装 agent；程序崩了不影响业务。
+
+**支持哪些服务器系统？** 基础环境目前只适配 Ubuntu / Debian（apt）；其他发行版需要手动装 Docker 与 Caddy，文件、容器、站点等 SSH 能力仍可用。
+
+**数据存在哪？** 默认 `~/.opsbox`，备份目录里包含 SQLite、加密密钥和访问令牌；换机时复制整个目录即可。
+
+**应用包从哪来？** 内置 Gitea / WireGuard / Hermes Agent / OpenMausBot / Shiqu，也可以自己写 `manifest.yaml` + `compose.yaml.tmpl` 后在应用市场导入 zip。
 
 ## 路线图
 

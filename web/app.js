@@ -112,6 +112,7 @@ function statusBadge(st) {
     ok: ['ok', '正常'], running: ['blue', '运行中'], deploying: ['blue', '部署中'],
     installing: ['blue', '安装中'], failed: ['bad', '失败'], stopped: ['warn', '已停止'],
     done: ['ok', '完成'], missing: ['warn', '文件缺失'], upgraded: ['ok', '已升级'],
+    offline: ['', '离线'], unknown: ['', '未知'],
   };
   const [cls, text] = map[st] || ['', st || '未知'];
   return `<span class="badge ${cls}"><i class="dot"></i>${esc(text)}</span>`;
@@ -314,7 +315,7 @@ function noHostsHint(extra) {
 async function viewHosts() {
   S.hosts = await api('/hosts');
   const ok = S.hosts.filter((h) => h.status === 'ok').length;
-  const bad = S.hosts.filter((h) => h.status === 'failed').length;
+  const bad = S.hosts.filter((h) => h.status === 'failed' || h.status === 'offline').length;
   const deps = S.deployments.length;
   setCrumb('<b>主机</b>');
   setTopActions(`<button class="btn" data-act="refreshHosts">刷新</button><button class="btn pri" data-act="addHost">＋ 添加主机</button>`);

@@ -25,6 +25,12 @@
 | 系统体检 | 磁盘/inode/负载/内存/Docker/Caddy/NTP/失败服务检查与一键修复 |
 | 命令行 | 浏览器内命令页面（按主机），快捷命令可自定义分组；另提供本地 CLI `opsboxctl` |
 
+## 界面
+
+| 主机 | 应用市场 |
+| :---: | :---: |
+| ![主机列表](docs/screenshots/hosts.png) | ![应用市场](docs/screenshots/apps.png) |
+
 ## 快速开始
 
 ### 方式一：下载预编译包

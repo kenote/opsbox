@@ -1,0 +1,20 @@
+services:
+  hermes:
+    image: '{{ .Image }}'
+    container_name: '{{ .Container }}'
+    restart: unless-stopped
+    command: gateway run
+    mem_limit: 2g
+    ports:
+      - '127.0.0.1:{{ .Port }}:9119'
+    environment:
+      HERMES_DASHBOARD: '1'
+      HERMES_DASHBOARD_HOST: '0.0.0.0'
+      HERMES_DASHBOARD_PORT: '9119'
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: '{{ .P "dashboard_user" }}'
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: '{{ .P "dashboard_password" }}'
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET: '{{ .P "dashboard_secret" }}'
+    volumes:
+      - 'hermes-data:/opt/data'
+volumes:
+  hermes-data:

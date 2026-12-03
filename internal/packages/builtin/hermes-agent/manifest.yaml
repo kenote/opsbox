@@ -1,0 +1,41 @@
+name: hermes-agent
+title: Hermes Agent
+version: latest
+category: AI / Agent
+description: NousResearch 的通用 AI Agent，内置 Web Dashboard 与网关，支持工具调用、技能、记忆与多平台接入；数据持久化在独立数据卷。
+image: nousresearch/hermes-agent:latest
+container: opsbox-hermes-agent
+port: 9119
+needs_domain: false
+memory_mb: 2048
+params:
+  - key: dashboard_user
+    label: Dashboard 用户名
+    default: admin
+    help: 登录 Web 管理界面的用户名
+  - key: dashboard_password
+    label: Dashboard 密码
+    required: true
+    secret: true
+    help: 至少 8 位；公网访问必须启用登录鉴权
+  - key: dashboard_secret
+    label: 会话密钥
+    secret: true
+    generate: true
+    help: 用于跨重启保持登录会话，自动生成
+  - key: model
+    label: 默认模型
+    default: deepseek/deepseek-flash
+    help: 格式 provider/model；可在 Dashboard 里再改
+  - key: model_api_key
+    label: 模型 API Key（可选）
+    secret: true
+    help: 默认写入 DeepSeek 官方 Key；OpenRouter 请留空，稍后在 Dashboard 里配
+health:
+  type: http
+  path: /
+post:
+  - >-
+    docker exec {{ .Container }} hermes config set model '{{ .P "model" }}' >/dev/null 2>&1 || true
+  - >-
+    {{ if .P "model_api_key" }}docker exec {{ .Container }} sh -c 'echo DEEPSEEK_API_KEY={{ .P "model_api_key" }} >> /opt/data/.env'{{ else }}true{{ end }}

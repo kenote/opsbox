@@ -1,0 +1,15 @@
+# 构建产物
+bin/
+# 本地数据
+data/
+*.db
+*.db-wal
+*.db-shm
+secret.key
+token
+endpoint
+.opsbox/
+# 工具与临时文件
+.docker-tmp/
+.DS_Store
+*.log

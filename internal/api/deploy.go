@@ -1,0 +1,270 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/kenote/opsbox/internal/deploy"
+	"github.com/kenote/opsbox/internal/packages"
+	"github.com/kenote/opsbox/internal/store"
+)
+
+// ---------- packages ----------
+
+type packageView struct {
+	packages.Manifest
+	Defaults map[string]string `json:"defaults"`
+	Source   string            `json:"source"`
+}
+
+func (s *Server) listPackages(w http.ResponseWriter, r *http.Request) {
+	list, err := packages.All()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := make([]packageView, 0, len(list))
+	for _, p := range list {
+		def := map[string]string{}
+		for k, v := range p.Defaults() {
+			param := findParam(p, k)
+			if param != nil && param.Secret {
+				continue // 不把自动生成的密钥发给前端
+			}
+			def[k] = v
+		}
+		out = append(out, packageView{Manifest: p.Manifest, Defaults: def, Source: p.Source})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func findParam(p *packages.Package, key string) *packages.Param {
+	for i := range p.Params {
+		if p.Params[i].Key == key {
+			return &p.Params[i]
+		}
+	}
+	return nil
+}
+
+// ---------- bootstrap ----------
+
+func (s *Server) bootstrapHost(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Passphrase string `json:"passphrase"`
+		Docker     *bool  `json:"docker"`
+		Caddy      *bool  `json:"caddy"`
+		Firewall   *bool  `json:"firewall"`
+		Tools      *bool  `json:"tools"`
+	}
+	_ = decodeJSON(r, &req)
+	opts := deploy.BootstrapOptions{Docker: true}
+	if req.Docker != nil {
+		opts.Docker = *req.Docker
+	}
+	if req.Caddy != nil {
+		opts.Caddy = *req.Caddy
+	}
+	if req.Firewall != nil {
+		opts.Firewall = *req.Firewall
+	}
+	opts.Tools = true
+	if req.Tools != nil {
+		opts.Tools = *req.Tools
+	}
+	t, err := s.Deploy.Bootstrap(r.Context(), chi.URLParam(r, "id"), req.Passphrase, opts)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"taskId": t.ID, "task": t.View(false)})
+}
+
+// ---------- deployments ----------
+
+type deployReq struct {
+	HostID     string            `json:"hostId"`
+	Pkg        string            `json:"pkg"`
+	Domain     string            `json:"domain"`
+	Port       int               `json:"port"`
+	Params     map[string]string `json:"params"`
+	Passphrase string            `json:"passphrase"`
+	SkipCaddy  bool              `json:"skipCaddy"`
+	Dir        string            `json:"dir"`
+}
+
+func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
+	var req deployReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.Domain = strings.TrimSpace(strings.ToLower(req.Domain))
+	pkg, err := packages.Get(req.Pkg)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	host, err := s.Store.GetHost(r.Context(), req.HostID)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "主机不存在")
+		return
+	}
+	if pkg.NeedsDomain && req.Domain == "" && !req.SkipCaddy {
+		writeErr(w, http.StatusBadRequest, "该应用需要域名（或在部署时勾选跳过 Caddy）")
+		return
+	}
+	if req.Dir != "" {
+		if err := deploy.ValidateDir(req.Dir); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	params, err := pkg.ResolveParams(req.Params)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	raw, _ := json.Marshal(params)
+	enc, err := s.Store.Encrypt(string(raw))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	dep := &store.Deployment{
+		HostID: host.ID, Pkg: pkg.Name, PkgTitle: pkg.Title, Version: pkg.Version,
+		Domain: req.Domain, Port: req.Port, Status: "deploying", ParamsEnc: enc,
+	}
+	if err := s.Store.CreateDeployment(r.Context(), dep); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	t, err := s.Deploy.Start(r.Context(), deploy.Request{
+		HostID: req.HostID, Pkg: req.Pkg, Domain: req.Domain, Port: req.Port,
+		Params: params, Passphrase: req.Passphrase, SkipCaddy: req.SkipCaddy, Dir: req.Dir,
+	}, dep)
+	if err != nil {
+		_ = s.Store.SetDeploymentStatus(r.Context(), dep.ID, "failed", err.Error())
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.log(r.Context(), "deployment.create", "deployment", dep.ID, pkg.Title+" → "+host.Alias, "ok", 0)
+	writeJSON(w, http.StatusAccepted, map[string]any{"deployment": dep, "taskId": t.ID})
+}
+
+func (s *Server) listDeployments(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.ListDeployments(r.Context(), r.URL.Query().Get("hostId"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if list == nil {
+		list = []store.Deployment{}
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
+	d, err := s.Store.GetDeployment(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	out := map[string]any{"deployment": d}
+	if pkg, err := packages.Get(d.Pkg); err == nil {
+		out["package"] = pkg.Manifest
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// deleteDeployment 只删本地记录，服务器上的容器/数据保持不动。
+func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := s.Store.DeleteDeployment(r.Context(), id); err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) restartDeployment(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Passphrase string `json:"passphrase"`
+	}
+	_ = decodeJSON(r, &req)
+	t, err := s.Deploy.Restart(r.Context(), chi.URLParam(r, "id"), req.Passphrase)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"taskId": t.ID})
+}
+
+// ---------- tasks ----------
+
+func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Deploy.Tasks.List(50))
+}
+
+func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
+	t := s.Deploy.Tasks.Get(chi.URLParam(r, "id"))
+	if t == nil {
+		writeErr(w, http.StatusNotFound, "任务不存在或已过期")
+		return
+	}
+	writeJSON(w, http.StatusOK, t.View(true))
+}
+
+// streamTask 用 SSE 推送任务日志：先发 snapshot，再逐行推送，结束发 done。
+func (s *Server) streamTask(w http.ResponseWriter, r *http.Request) {
+	t := s.Deploy.Tasks.Get(chi.URLParam(r, "id"))
+	if t == nil {
+		writeErr(w, http.StatusNotFound, "任务不存在或已过期")
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, http.StatusInternalServerError, "服务器不支持流式输出")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+
+	initial, ch, cancel := t.Attach()
+	defer cancel()
+	send := func(event string, v any) {
+		b, _ := json.Marshal(v)
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+		flusher.Flush()
+	}
+	send("snapshot", map[string]string{"output": string(initial)})
+
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case line, ok := <-ch:
+			if !ok {
+				send("done", map[string]string{"status": t.Status(), "error": t.Err()})
+				return
+			}
+			send("line", map[string]string{"line": string(line)})
+		case <-t.Done():
+			send("done", map[string]string{"status": t.Status(), "error": t.Err()})
+			return
+		case <-ticker.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
+}

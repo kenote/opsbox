@@ -1,0 +1,229 @@
+package packages
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestAllBuiltin(t *testing.T) {
+	list, err := All()
+	if err != nil {
+		t.Fatalf("All: %v", err)
+	}
+	names := map[string]bool{}
+	for _, p := range list {
+		names[p.Name] = true
+		if p.Container == "" {
+			t.Errorf("%s 缺少 container", p.Name)
+		}
+	}
+	for _, want := range []string{"gitea"} {
+		if !names[want] {
+			t.Errorf("缺少内置包 %s", want)
+		}
+	}
+}
+
+func TestGiteaRenderAndDefaults(t *testing.T) {
+	p, err := Get("gitea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := p.ResolveParams(map[string]string{"admin_password": "s3cret-pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["secret_key"] == "" {
+		t.Error("secret_key 应自动生成")
+	}
+	if params["ssh_port"] != "2222" {
+		t.Errorf("ssh_port 默认值错误: %q", params["ssh_port"])
+	}
+	out, err := p.Render(RenderCtx{Domain: "git.example.com", Port: 3000, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`GITEA__server__DOMAIN: 'git.example.com'`,
+		`ROOT_URL: 'https://git.example.com/'`,
+		`127.0.0.1:3000:3000`,
+		`0.0.0.0:2222:22`,
+		`GITEA__security__SECRET_KEY: '` + params["secret_key"] + `'`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+}
+
+func TestRenderMissingParam(t *testing.T) {
+	p := &Package{Compose: `domain: {{ .Foo }}`}
+	_, err := p.Render(RenderCtx{Params: map[string]string{}})
+	if err == nil {
+		t.Fatal("引用不存在的字段应报错")
+	}
+}
+
+func TestWireGuardRender(t *testing.T) {
+	p, err := Get("wireguard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := p.ResolveParams(map[string]string{"wg_host": "1.2.3.4", "admin_password": "pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.Render(RenderCtx{Port: 51821, Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`ghcr.io/wg-easy/wg-easy:13`,
+		`'51820:51820/udp'`,
+		`127.0.0.1:51821:51821/tcp`,
+		`NET_ADMIN`,
+		`wireguard-data:/etc/wireguard`,
+		`PASSWORD: 'pw'`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+}
+
+func TestHermesAgentRender(t *testing.T) {
+	p, err := Get("hermes-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := p.ResolveParams(map[string]string{"dashboard_password": "s3cret-pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["dashboard_secret"] == "" {
+		t.Error("dashboard_secret 应自动生成")
+	}
+	out, err := p.Render(RenderCtx{Domain: "hermes.example.com", Port: 9119, Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`nousresearch/hermes-agent:latest`,
+		`127.0.0.1:9119:9119`,
+		`HERMES_DASHBOARD: '1'`,
+		`HERMES_DASHBOARD_BASIC_AUTH_USERNAME: 'admin'`,
+		`hermes-data:/opt/data`,
+		`command: gateway run`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+}
+
+func TestHermesAgentNoDomain(t *testing.T) {
+	p, err := Get("hermes-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := p.ResolveParams(map[string]string{"dashboard_password": "s3cret-pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.Render(RenderCtx{Port: 9119, Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `127.0.0.1:9119:9119`) {
+		t.Errorf("无域名时应只绑定 127.0.0.1\n%s", out)
+	}
+	if !strings.Contains(out, `HERMES_DASHBOARD: '1'`) {
+		t.Errorf("dashboard 未启用\n%s", out)
+	}
+}
+
+func TestGiteaIPPortRender(t *testing.T) {
+	pkg, err := Get("gitea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := pkg.ResolveParams(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pkg.Render(RenderCtx{Domain: "", Host: "203.0.113.7", Port: 3000, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"0.0.0.0:3000:3000", "http://203.0.113.7:3000/", "0.0.0.0:2222:22"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("缺少 %q:\n%s", want, out)
+		}
+	}
+	out, err = pkg.Render(RenderCtx{Domain: "git.example.com", Host: "203.0.113.7", Port: 3000, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"127.0.0.1:3000:3000", "https://git.example.com/"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("域名模式缺少 %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestOpenMausBotRender(t *testing.T) {
+	pkg, err := Get("openmausbot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pkg.Render(RenderCtx{Domain: "", Host: "203.0.113.9", Port: 8080})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"0.0.0.0:8080:8080", "http://203.0.113.9:8080", "network_mode"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("缺少 %q:\n%s", want, out)
+		}
+	}
+	out, err = pkg.Render(RenderCtx{Domain: "bot.example.com", Host: "203.0.113.9", Port: 8080})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"127.0.0.1:8080:8080", "https://bot.example.com"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("域名模式缺少 %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestShiquRender(t *testing.T) {
+	pkg, err := Get("shiqu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := pkg.ResolveParams(map[string]string{"admin_password": "pw-123456", "admin_email": "a@b.c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["postgres_password"] == "" || params["app_secret"] == "" {
+		t.Fatal("应自动生成密钥参数")
+	}
+	out, err := pkg.Render(RenderCtx{Domain: "", Host: "203.0.113.10", Port: 8080, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"0.0.0.0:8080:8080", "postgres:17", "COOKIE_SECURE: 'false'", "opsbox-shiqu-backend"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("缺少 %q:\n%s", want, out)
+		}
+	}
+	out, err = pkg.Render(RenderCtx{Domain: "pan.example.com", Host: "203.0.113.10", Port: 8080, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"127.0.0.1:8080:8080", "COOKIE_SECURE: 'true'"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("域名模式缺少 %q:\n%s", want, out)
+		}
+	}
+}

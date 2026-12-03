@@ -1,0 +1,528 @@
+package store
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS host (
+  id           TEXT PRIMARY KEY,
+  alias        TEXT NOT NULL,
+  ip           TEXT NOT NULL UNIQUE,
+  port         INTEGER NOT NULL DEFAULT 22,
+  username     TEXT NOT NULL,
+  auth_type    TEXT NOT NULL DEFAULT 'key',
+  key_id       TEXT NOT NULL DEFAULT '',
+  password_enc BLOB,
+  host_key_fp  TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'unknown',
+  last_seen_at INTEGER NOT NULL DEFAULT 0,
+  os_json      TEXT NOT NULL DEFAULT '',
+  region       TEXT NOT NULL DEFAULT '',
+  country_code TEXT NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ssh_key (
+  id              TEXT PRIMARY KEY,
+  path            TEXT NOT NULL UNIQUE,
+  name            TEXT NOT NULL,
+  key_type        TEXT NOT NULL DEFAULT '',
+  bits            INTEGER NOT NULL DEFAULT 0,
+  fingerprint     TEXT NOT NULL DEFAULT '',
+  has_passphrase  INTEGER NOT NULL DEFAULT 0,
+  remark          TEXT NOT NULL DEFAULT '',
+  group_name      TEXT NOT NULL DEFAULT '',
+  missing         INTEGER NOT NULL DEFAULT 0,
+  last_checked_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS operation_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts          INTEGER NOT NULL,
+  action      TEXT NOT NULL,
+  target_type TEXT NOT NULL DEFAULT '',
+  target_id   TEXT NOT NULL DEFAULT '',
+  detail      TEXT NOT NULL DEFAULT '',
+  result      TEXT NOT NULL DEFAULT '',
+  duration_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS setting (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS host_metric (
+  host_id   TEXT NOT NULL,
+  ts        INTEGER NOT NULL,
+  cpu_pct   REAL NOT NULL DEFAULT 0,
+  mem_used  INTEGER NOT NULL DEFAULT 0,
+  mem_total INTEGER NOT NULL DEFAULT 0,
+  disk_json TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_metric ON host_metric(host_id, ts);
+
+CREATE INDEX IF NOT EXISTS idx_log_ts ON operation_log(ts);
+
+CREATE TABLE IF NOT EXISTS deployment (
+  id         TEXT PRIMARY KEY,
+  host_id    TEXT NOT NULL,
+  pkg        TEXT NOT NULL,
+  pkg_title  TEXT NOT NULL DEFAULT '',
+  version    TEXT NOT NULL DEFAULT '',
+  domain     TEXT NOT NULL DEFAULT '',
+  port       INTEGER NOT NULL DEFAULT 0,
+  dir        TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT '',
+  params_enc BLOB,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_dep_host ON deployment(host_id);
+`
+
+// Store 是本地的 SQLite 存储。
+type Store struct {
+	db  *sql.DB
+	key []byte // 主机密码的本地加密密钥，位于数据目录 secret.key（0600）
+}
+
+func Open(path string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// modernc 驱动写并发有限，单连接足够这个单用户工具。
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	// 兼容旧库：region 列是后加的。
+	if _, err := db.Exec(`ALTER TABLE host ADD COLUMN region TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		db.Close()
+		return nil, fmt.Errorf("migrate region: %w", err)
+	}
+	if _, err := db.Exec(`ALTER TABLE host ADD COLUMN country_code TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		db.Close()
+		return nil, fmt.Errorf("migrate country_code: %w", err)
+	}
+	key, err := loadOrCreateKey(filepath.Join(filepath.Dir(path), "secret.key"))
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("初始化本地密钥: %w", err)
+	}
+	return &Store{db: db, key: key}, nil
+}
+
+// loadOrCreateKey 生成/读取本机 AES-256 密钥，用于加密主机密码。
+func loadOrCreateKey(p string) ([]byte, error) {
+	if b, err := os.ReadFile(p); err == nil && len(b) == 32 {
+		return b, nil
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(p, key, 0o600); err != nil {
+		return nil, err
+	}
+	return key, nil
+}
+
+// Encrypt 用本地密钥加密敏感字段（AES-256-GCM，nonce 前置）。
+func (s *Store) Encrypt(plain string) ([]byte, error) {
+	block, err := aes.NewCipher(s.key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, []byte(plain), nil), nil
+}
+
+// Decrypt 解密 Encrypt 的结果。
+func (s *Store) Decrypt(enc []byte) (string, error) {
+	if len(enc) == 0 {
+		return "", errors.New("没有保存密码")
+	}
+	block, err := aes.NewCipher(s.key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(enc) < gcm.NonceSize() {
+		return "", errors.New("密文损坏")
+	}
+	nonce, ct := enc[:gcm.NonceSize()], enc[gcm.NonceSize():]
+	plain, err := gcm.Open(nil, nonce, ct, nil)
+	if err != nil {
+		return "", errors.New("密码解密失败（可能是 secret.key 被替换）")
+	}
+	return string(plain), nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func now() int64 { return time.Now().Unix() }
+
+// ---------- host ----------
+
+type Host struct {
+	ID          string `json:"id"`
+	Alias       string `json:"alias"`
+	IP          string `json:"ip"`
+	Port        int    `json:"port"`
+	Username    string `json:"username"`
+	AuthType    string `json:"authType"`
+	KeyID       string `json:"keyId"`
+	PasswordEnc []byte `json:"-"`
+	HostKeyFP   string `json:"hostKeyFp,omitempty"`
+	Status      string `json:"status"`
+	LastSeenAt  int64  `json:"lastSeenAt"`
+	OSJSON      string `json:"osJson,omitempty"`
+	Region      string `json:"region,omitempty"`
+	CountryCode string `json:"countryCode,omitempty"`
+	CreatedAt   int64  `json:"createdAt"`
+}
+
+func (s *Store) ListHosts(ctx context.Context) ([]Host, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, alias, ip, port, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, created_at FROM host ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Host
+	for rows.Next() {
+		var h Host
+		if err := rows.Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetHost(ctx context.Context, id string) (*Host, error) {
+	var h Host
+	err := s.db.QueryRowContext(ctx, `SELECT id, alias, ip, port, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, created_at FROM host WHERE id = ?`, id).
+		Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &h, err
+}
+
+func (s *Store) CreateHost(ctx context.Context, h *Host) error {
+	h.ID = newID()
+	h.CreatedAt = now()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO host (id, alias, ip, port, username, auth_type, key_id, password_enc, region, country_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		h.ID, h.Alias, h.IP, h.Port, h.Username, h.AuthType, h.KeyID, h.PasswordEnc, h.Region, h.CountryCode, h.CreatedAt)
+	return err
+}
+
+func (s *Store) UpdateHostRegion(ctx context.Context, id, region, code string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE host SET region = ?, country_code = ? WHERE id = ?`, region, code, id)
+	return err
+}
+
+func (s *Store) SaveHost(ctx context.Context, h *Host) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE host SET alias=?, ip=?, port=?, username=?, auth_type=?, key_id=?, password_enc=?, host_key_fp=?, status=?, last_seen_at=?, os_json=?, region=?, country_code=? WHERE id=?`,
+		h.Alias, h.IP, h.Port, h.Username, h.AuthType, h.KeyID, h.PasswordEnc, h.HostKeyFP, h.Status, h.LastSeenAt, h.OSJSON, h.Region, h.CountryCode, h.ID)
+	return err
+}
+
+func (s *Store) DeleteHost(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM host WHERE id = ?`, id); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM host_metric WHERE host_id = ?`, id)
+	return err
+}
+
+// ---------- ssh key ----------
+
+type SSHKey struct {
+	ID            string `json:"id"`
+	Path          string `json:"path"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	Bits          int    `json:"bits"`
+	Fingerprint   string `json:"fingerprint"`
+	HasPassphrase bool   `json:"hasPassphrase"`
+	Remark        string `json:"remark"`
+	Group         string `json:"group"`
+	Missing       bool   `json:"missing"`
+	LastCheckedAt int64  `json:"lastCheckedAt"`
+}
+
+func (s *Store) ListKeys(ctx context.Context) ([]SSHKey, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, path, name, key_type, bits, fingerprint, has_passphrase, remark, group_name, missing, last_checked_at FROM ssh_key ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SSHKey
+	for rows.Next() {
+		var k SSHKey
+		if err := rows.Scan(&k.ID, &k.Path, &k.Name, &k.Type, &k.Bits, &k.Fingerprint, &k.HasPassphrase, &k.Remark, &k.Group, &k.Missing, &k.LastCheckedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetKey(ctx context.Context, id string) (*SSHKey, error) {
+	var k SSHKey
+	err := s.db.QueryRowContext(ctx, `SELECT id, path, name, key_type, bits, fingerprint, has_passphrase, remark, group_name, missing, last_checked_at FROM ssh_key WHERE id = ?`, id).
+		Scan(&k.ID, &k.Path, &k.Name, &k.Type, &k.Bits, &k.Fingerprint, &k.HasPassphrase, &k.Remark, &k.Group, &k.Missing, &k.LastCheckedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &k, err
+}
+
+// UpsertKey 按路径合并扫描结果；已存在则更新元数据并清除 missing。
+func (s *Store) UpsertKey(ctx context.Context, k *SSHKey) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ssh_key (id, path, name, key_type, bits, fingerprint, has_passphrase, missing, last_checked_at)
+VALUES (?,?,?,?,?,?,?,0,?)
+ON CONFLICT(path) DO UPDATE SET name=excluded.name, key_type=excluded.key_type, bits=excluded.bits,
+  fingerprint=excluded.fingerprint, has_passphrase=excluded.has_passphrase, missing=0, last_checked_at=excluded.last_checked_at`,
+		newID(), k.Path, k.Name, k.Type, k.Bits, k.Fingerprint, k.HasPassphrase, now())
+	return err
+}
+
+// MarkMissing 把本次未扫描到的旧路径标记为缺失。
+func (s *Store) MarkMissing(ctx context.Context, seen []string) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT path FROM ssh_key WHERE missing = 0`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	seenSet := make(map[string]bool, len(seen))
+	for _, p := range seen {
+		seenSet[p] = true
+	}
+	var gone []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return err
+		}
+		if !seenSet[p] {
+			gone = append(gone, p)
+		}
+	}
+	for _, p := range gone {
+		if _, err := s.db.ExecContext(ctx, `UPDATE ssh_key SET missing = 1 WHERE path = ?`, p); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func (s *Store) UpdateKeyMeta(ctx context.Context, id, remark, group string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE ssh_key SET remark = ?, group_name = ? WHERE id = ?`, remark, group, id)
+	return err
+}
+
+// ---------- settings ----------
+
+func (s *Store) GetSetting(ctx context.Context, k, def string) string {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT v FROM setting WHERE k = ?`, k).Scan(&v)
+	if err != nil {
+		return def
+	}
+	return v
+}
+
+func (s *Store) SetSetting(ctx context.Context, k, v string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO setting (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, k, v)
+	return err
+}
+
+func (s *Store) AllSettings(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT k, v FROM setting`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// ---------- operation log ----------
+
+type OpLog struct {
+	ID         int64  `json:"id"`
+	TS         int64  `json:"ts"`
+	Action     string `json:"action"`
+	TargetType string `json:"targetType"`
+	TargetID   string `json:"targetId"`
+	Detail     string `json:"detail"`
+	Result     string `json:"result"`
+	DurationMS int64  `json:"durationMs"`
+}
+
+func (s *Store) AddLog(ctx context.Context, l OpLog) {
+	if l.TS == 0 {
+		l.TS = now()
+	}
+	_, _ = s.db.ExecContext(ctx, `INSERT INTO operation_log (ts, action, target_type, target_id, detail, result, duration_ms) VALUES (?,?,?,?,?,?,?)`,
+		l.TS, l.Action, l.TargetType, l.TargetID, l.Detail, l.Result, l.DurationMS)
+}
+
+func (s *Store) ListLogs(ctx context.Context, limit int) ([]OpLog, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, ts, action, target_type, target_id, detail, result, duration_ms FROM operation_log ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OpLog
+	for rows.Next() {
+		var l OpLog
+		if err := rows.Scan(&l.ID, &l.TS, &l.Action, &l.TargetType, &l.TargetID, &l.Detail, &l.Result, &l.DurationMS); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// ---------- deployment ----------
+
+// Deployment 是一条应用部署记录。参数里可能含密钥，用本地密钥加密后存 params_enc。
+type Deployment struct {
+	ID        string `json:"id"`
+	HostID    string `json:"hostId"`
+	Pkg       string `json:"pkg"`
+	PkgTitle  string `json:"pkgTitle"`
+	Version   string `json:"version"`
+	Domain    string `json:"domain"`
+	Port      int    `json:"port"`
+	Dir       string `json:"dir"`
+	Status    string `json:"status"`
+	ParamsEnc []byte `json:"-"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+	LastError string `json:"lastError,omitempty"`
+}
+
+func (s *Store) CreateDeployment(ctx context.Context, d *Deployment) error {
+	d.ID = newID()
+	d.CreatedAt = now()
+	d.UpdatedAt = d.CreatedAt
+	_, err := s.db.ExecContext(ctx, `INSERT INTO deployment (id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, created_at, updated_at, last_error)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		d.ID, d.HostID, d.Pkg, d.PkgTitle, d.Version, d.Domain, d.Port, d.Dir, d.Status, d.ParamsEnc, d.CreatedAt, d.UpdatedAt, d.LastError)
+	return err
+}
+
+func (s *Store) GetDeployment(ctx context.Context, id string) (*Deployment, error) {
+	var d Deployment
+	err := s.db.QueryRowContext(ctx, `SELECT id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, created_at, updated_at, last_error FROM deployment WHERE id = ?`, id).
+		Scan(&d.ID, &d.HostID, &d.Pkg, &d.PkgTitle, &d.Version, &d.Domain, &d.Port, &d.Dir, &d.Status, &d.ParamsEnc, &d.CreatedAt, &d.UpdatedAt, &d.LastError)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &d, err
+}
+
+func (s *Store) ListDeployments(ctx context.Context, hostID string) ([]Deployment, error) {
+	q := `SELECT id, host_id, pkg, pkg_title, version, domain, port, dir, status, created_at, updated_at, last_error FROM deployment`
+	args := []any{}
+	if hostID != "" {
+		q += ` WHERE host_id = ?`
+		args = append(args, hostID)
+	}
+	q += ` ORDER BY created_at DESC`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Deployment
+	for rows.Next() {
+		var d Deployment
+		if err := rows.Scan(&d.ID, &d.HostID, &d.Pkg, &d.PkgTitle, &d.Version, &d.Domain, &d.Port, &d.Dir, &d.Status, &d.CreatedAt, &d.UpdatedAt, &d.LastError); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateDeployment(ctx context.Context, d *Deployment) error {
+	d.UpdatedAt = now()
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, domain=?, port=?, dir=?, last_error=?, updated_at=? WHERE id=?`,
+		d.Status, d.Domain, d.Port, d.Dir, d.LastError, d.UpdatedAt, d.ID)
+	return err
+}
+
+// DeleteDeployment 删除本地部署记录，不影响远端容器与数据。
+func (s *Store) DeleteDeployment(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM deployment WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) SetDeploymentStatus(ctx context.Context, id, status, lastErr string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, last_error=?, updated_at=? WHERE id=?`, status, lastErr, now(), id)
+	return err
+}
+
+var ErrNotFound = errors.New("not found")

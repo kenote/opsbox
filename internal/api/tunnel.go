@@ -1,0 +1,127 @@
+package api
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/kenote/opsbox/internal/sshx"
+	"golang.org/x/crypto/ssh"
+)
+
+// sshTunnel 把本地 127.0.0.1:port 经 SSH 通道转发到主机上的 127.0.0.1:remotePort，
+// 用于没有公网域名的应用（例如只监听回环地址的 WireGuard Web 管理界面）。
+type sshTunnel struct {
+	ln     net.Listener
+	client *ssh.Client
+	port   int
+}
+
+func (t *sshTunnel) close() {
+	_ = t.ln.Close()
+	_ = t.client.Close()
+}
+
+func (t *sshTunnel) serve() {
+	for {
+		conn, err := t.ln.Accept()
+		if err != nil {
+			return
+		}
+		go func(c net.Conn) {
+			defer c.Close()
+			remote, err := t.client.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", t.port))
+			if err != nil {
+				return
+			}
+			defer remote.Close()
+			done := make(chan struct{}, 2)
+			go func() { _, _ = io.Copy(remote, c); done <- struct{}{} }()
+			go func() { _, _ = io.Copy(c, remote); done <- struct{}{} }()
+			<-done
+		}(conn)
+	}
+}
+
+// openTunnel 建立（或复用）到部署应用的 SSH 隧道，返回本地访问地址。
+func (s *Server) openTunnel(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	ctx := r.Context()
+	dep, err := s.Store.GetDeployment(ctx, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	var body struct {
+		Passphrase string `json:"passphrase"`
+	}
+	_ = decodeJSON(r, &body)
+
+	s.mu.Lock()
+	if s.tunnels == nil {
+		s.tunnels = map[string]*sshTunnel{}
+	}
+	old := s.tunnels[id]
+	s.mu.Unlock()
+	if old != nil {
+		old.close()
+	}
+
+	host, err := s.Store.GetHost(ctx, dep.HostID)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	target, err := sshx.TargetFromHost(ctx, s.Store, host, body.Passphrase)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	client, _, err := sshx.Dial(target)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "SSH 连接失败："+friendlySSHErr(err))
+		return
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		_ = client.Close()
+		writeErr(w, http.StatusInternalServerError, "本地端口分配失败："+err.Error())
+		return
+	}
+	t := &sshTunnel{ln: ln, client: client, port: dep.Port}
+	s.mu.Lock()
+	s.tunnels[id] = t
+	s.mu.Unlock()
+	go t.serve()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"url":  "http://" + ln.Addr().String(),
+		"port": dep.Port,
+		"addr": ln.Addr().String(),
+	})
+}
+
+// closeTunnel 关闭某部署的 SSH 隧道。
+func (s *Server) closeTunnel(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	s.mu.Lock()
+	t := s.tunnels[id]
+	delete(s.tunnels, id)
+	s.mu.Unlock()
+	if t != nil {
+		t.close()
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// closeTunnels 关闭全部隧道（进程退出时调用）。
+func (s *Server) closeTunnels() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, t := range s.tunnels {
+		t.close()
+		delete(s.tunnels, id)
+	}
+}

@@ -1,0 +1,29 @@
+name: shiqu
+title: Shiqu 石渠
+version: "latest"
+category: 文件与网盘
+description: 自托管个人云盘：内容寻址去重、WebDAV、离线下载、分享、多用户与私密文件夹；数据存 Postgres。
+image: ghcr.io/kenote/shiqu-api:latest
+container: opsbox-shiqu-api
+port: 8080
+needs_domain: false
+optional_domain: true
+memory_mb: 2048
+params:
+  - key: admin_email
+    label: 管理员邮箱
+    default: admin@shiqu.local
+    help: 首次启动用它创建管理员
+  - key: admin_password
+    label: 管理员密码
+    secret: true
+    generate: true
+    help: 自动生成，部署完成后在任务日志里可见
+  - {key: postgres_password, label: Postgres 密码, secret: true, generate: true, hidden: true}
+  - {key: aria2_secret, label: aria2 密钥, secret: true, generate: true, hidden: true}
+  - {key: app_secret, label: 应用密钥, secret: true, generate: true, hidden: true}
+  - {key: cookie_secret, label: Cookie 密钥, secret: true, generate: true, hidden: true}
+  - {key: internal_token, label: 内部令牌, secret: true, generate: true, hidden: true}
+health:
+  type: http
+  path: /healthz

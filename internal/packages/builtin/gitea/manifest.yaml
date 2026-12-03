@@ -1,0 +1,31 @@
+name: gitea
+title: Gitea
+version: "1.22.3"
+category: Git 服务
+description: 轻量 Git 托管，含 Web 界面、Issues 与 Actions；数据存本机 SQLite，可挂到任意 VPS。
+image: gitea/gitea:1.22.3
+container: opsbox-gitea
+port: 3000
+needs_domain: false
+optional_domain: true
+memory_mb: 1024
+params:
+  - key: admin_password
+    label: 管理员密码
+    secret: true
+    generate: true
+    help: 自动生成，部署完成后在应用详情里可查看一次
+  - key: ssh_port
+    label: Git SSH 端口
+    default: "2222"
+    help: 用于 git clone ssh:// 的端口，需要在防火墙放行
+  - key: secret_key
+    label: Gitea 内部密钥
+    secret: true
+    generate: true
+    help: 自动生成，用于会话与 JWT 签名
+health:
+  type: http
+  path: /api/healthz
+post:
+  - 'docker exec -u git opsbox-gitea gitea admin user create --username opsbox --password "{{ .P "admin_password" }}" --email opsbox@localhost --admin --must-change-password=false' 

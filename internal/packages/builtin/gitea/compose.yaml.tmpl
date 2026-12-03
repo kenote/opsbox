@@ -1,0 +1,22 @@
+services:
+  gitea:
+    image: gitea/gitea:1.22.3
+    container_name: opsbox-gitea
+    restart: unless-stopped
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__database__PATH: /data/gitea/gitea.db
+      GITEA__server__DOMAIN: '{{ if .Domain }}{{ .Domain }}{{ else }}{{ .Host }}{{ end }}'
+      GITEA__server__ROOT_URL: '{{ if .Domain }}https://{{ .Domain }}/{{ else }}http://{{ .Host }}:{{ .Port }}/{{ end }}'
+      GITEA__server__SSH_DOMAIN: '{{ if .Domain }}{{ .Domain }}{{ else }}{{ .Host }}{{ end }}'
+      GITEA__server__SSH_PORT: '{{ .P "ssh_port" }}'
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__PROTOCOL: http
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__security__SECRET_KEY: '{{ .P "secret_key" }}'
+    ports:
+      - '{{ if .Domain }}127.0.0.1{{ else }}0.0.0.0{{ end }}:{{ .Port }}:3000'
+      - '0.0.0.0:{{ .P "ssh_port" }}:22'
+    volumes:
+      - ./data:/data
+      - /etc/timezone:/etc/timezone:ro

@@ -1,0 +1,71 @@
+services:
+  api:
+    image: ghcr.io/kenote/shiqu-api:latest
+    container_name: opsbox-shiqu-api
+    restart: unless-stopped
+    ports:
+      - '{{ if .Domain }}127.0.0.1{{ else }}0.0.0.0{{ end }}:{{ .Port }}:8080'
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: 'postgres://shiqu:{{ .P "postgres_password" }}@postgres:5432/shiqu'
+      STORAGE_ROOT: /data
+      WEB_DIR: /app/public
+      AUTO_MIGRATE: "true"
+      APP_SECRET: '{{ .P "app_secret" }}'
+      COOKIE_SECRET: '{{ .P "cookie_secret" }}'
+      TRUST_PROXY: '{{ if .Domain }}true{{ else }}false{{ end }}'
+      COOKIE_SECURE: '{{ if .Domain }}true{{ else }}false{{ end }}'
+      ARIA2_RPC_URL: http://downloader:6800/jsonrpc
+      ARIA2_RPC_SECRET: '{{ .P "aria2_secret" }}'
+      INTERNAL_TOKEN: '{{ .P "internal_token" }}'
+      YTDLP_CONTROL_URL: http://downloader:6900
+      SHIQ_ADMIN_EMAIL: '{{ .P "admin_email" }}'
+      SHIQ_ADMIN_PASSWORD: '{{ .P "admin_password" }}'
+      STORAGE_WARN_PERCENT: "85"
+      STORAGE_CRITICAL_PERCENT: "95"
+    volumes:
+      - ./drive:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  downloader:
+    image: ghcr.io/kenote/shiqu-downloader:latest
+    container_name: opsbox-shiqu-downloader
+    restart: unless-stopped
+    environment:
+      ARIA2_RPC_SECRET: '{{ .P "aria2_secret" }}'
+      INTERNAL_TOKEN: '{{ .P "internal_token" }}'
+      EGRESS_BACKEND_CIDR: 172.28.0.0/16
+      TZ: Asia/Shanghai
+    volumes:
+      - ./drive:/data
+    cap_add:
+      - NET_ADMIN
+    networks: [backend]
+
+  postgres:
+    image: postgres:17
+    container_name: opsbox-shiqu-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shiqu
+      POSTGRES_PASSWORD: '{{ .P "postgres_password" }}'
+      POSTGRES_DB: shiqu
+    volumes:
+      - ./pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shiqu -d shiqu"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+networks:
+  backend:
+    name: opsbox-shiqu-backend
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

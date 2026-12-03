@@ -1,0 +1,34 @@
+name: wireguard
+title: WireGuard
+version: "13"
+category: 网络 / VPN
+description: 基于 wg-easy 的 WireGuard 服务端，带 Web 管理界面，一键生成客户端配置与二维码；UDP 端口直连，Web 走域名 HTTPS。
+image: ghcr.io/wg-easy/wg-easy:13
+container: opsbox-wireguard
+port: 51821
+needs_domain: false
+client_url: https://www.wireguard.com/install/
+memory_mb: 128
+params:
+  - key: wg_host
+    label: 客户端连接地址
+    required: true
+    help: 客户端连 VPN 用的地址，填公网 IP 或域名
+  - key: admin_password
+    label: Web 管理密码
+    required: true
+    secret: true
+    help: 打开 https://你的域名 登录 wg-easy 时使用
+  - key: wg_port
+    label: WireGuard UDP 端口
+    default: "51820"
+    help: 需要在云安全组放行 UDP
+  - key: default_dns
+    label: 客户端默认 DNS
+    default: 1.1.1.1
+health:
+  type: http
+  path: /
+post:
+  - >-
+    ufw status 2>/dev/null | grep -q "Status: active" && ufw allow {{ .P "wg_port" }}/udp || true

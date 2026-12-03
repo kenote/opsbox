@@ -191,6 +191,13 @@ function closeModal() {
   if (r) r(null);
 }
 function confirmModal(title, body, okText, danger) {
+  if (title && typeof title === 'object') {
+    const o = title;
+    title = o.title || '确认';
+    body = o.message || '';
+    okText = o.okText || '';
+    danger = !!o.danger;
+  }
   return new Promise((resolve) => {
     const mask = openModal({
       title,

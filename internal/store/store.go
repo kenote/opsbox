@@ -292,6 +292,14 @@ type SSHKey struct {
 	LastCheckedAt int64  `json:"lastCheckedAt"`
 }
 
+func (s *Store) DeleteAllKeys(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM ssh_key`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (s *Store) ListKeys(ctx context.Context) ([]SSHKey, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, path, name, key_type, bits, fingerprint, has_passphrase, remark, group_name, missing, last_checked_at FROM ssh_key ORDER BY name`)
 	if err != nil {

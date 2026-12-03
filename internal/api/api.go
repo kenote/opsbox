@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/sites", s.allSites)
 		r.Get("/keys", s.listKeys)
 		r.Post("/keys/scan", s.scanKeys)
+		r.Delete("/keys", s.clearKeys)
 		r.Patch("/keys/{id}", s.updateKey)
 
 		r.Get("/settings", s.getSettings)
@@ -574,6 +575,16 @@ func (f *flexStrings) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("dirs 必须是字符串或字符串数组")
+}
+
+func (s *Server) clearKeys(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Store.DeleteAllKeys(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.log(r.Context(), "keys.clear", "key", "", fmt.Sprintf("清除 %d 条私钥记录", n), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
 }
 
 func (s *Server) scanKeys(w http.ResponseWriter, r *http.Request) {

@@ -1491,7 +1491,7 @@ async function viewKeys() {
   const [settings] = await Promise.all([api('/settings').catch(() => ({}))]);
   S.settings = settings || {};
   setCrumb('<b>SSH 私钥</b>');
-  setTopActions(`<button class="btn pri" data-act="scanKeys">扫描私钥</button>`);
+  setTopActions(`<button class="btn" data-act="clearKeys">清除记录</button><button class="btn pri" data-act="scanKeys">扫描私钥</button>`);
   const rows = S.keys.map((k) => `<tr>
       <td><b class="mono small">${esc(k.name)}</b><div class="small muted ellipsis" title="${esc(k.path)}">${esc(k.path)}</div></td>
       <td class="small">${esc(k.keyType)} ${k.bits || ''} ${k.hasPassphrase ? '<span class="badge">有密码</span>' : ''} ${k.missing ? '<span class="badge warn">文件缺失</span>' : ''}</td>
@@ -3402,6 +3402,17 @@ async function editKey(id) {
   };
 }
 
+
+async function clearKeys() {
+  const ok = await confirmModal({ title: '清除私钥记录', message: '将从本地数据库删除全部私钥记录（不会删除磁盘上的私钥文件）。引用这些私钥的主机需要重新选择私钥。', danger: true, okText: '清除' });
+  if (!ok) return;
+  try {
+    const res = await api('/keys', { method: 'DELETE' });
+    toast(`已清除 ${res.deleted || 0} 条记录`, 'ok');
+    route();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
 async function scanKeys() {
   const raw = $('#scanDirs') ? $('#scanDirs').value.trim() : '';
   const dirs = raw.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
@@ -3521,6 +3532,7 @@ document.addEventListener('click', async (e) => {
       case 'containerLogs': return containerLogs(el.dataset.pkg);
       case 'editKey': return editKey(id);
       case 'scanKeys': return scanKeys();
+      case 'clearKeys': return clearKeys();
       case 'saveSettings': return saveSettings();
       case 'qcAdd': return openQuickCmdForm(null);
       case 'qcEdit': return openQuickCmdForm((S.shellCommands || [])[Number(el.dataset.i)]);

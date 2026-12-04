@@ -940,38 +940,87 @@ function openBackupNew(host, onDone) {
   };
 }
 
-function closeTerm() {
-  if (S.termWS) {
-    try { S.termWS.onmessage = null; S.termWS.close(); } catch (_) {}
-    S.termWS = null;
+function closeTerm(id) {
+  const st = id ? S.shells[id] : S.curShell;
+  if (!st) return;
+  try { if (st.ws) st.ws.close(); } catch (_) {}
+  try { if (st.term) st.term.dispose(); } catch (_) {}
+  delete S.shells[st.hostId];
+  if (S.curShell === st) S.curShell = null;
+}
+
+function shellPrune() {
+  const ids = Object.keys(S.shells);
+  while (ids.length > 4) {
+    const id = ids.shift();
+    closeTerm(id);
   }
-  if (S.term) {
-    try { S.term.dispose(); } catch (_) {}
-    S.term = null;
-  }
-  S.termFit = null;
 }
 
 function termSend(text) {
-  if (S.term && S.termWS && S.termWS.readyState === 1) S.termWS.send(text);
+  const st = S.curShell;
+  if (st && st.ws && st.ws.readyState === 1) st.ws.send(text);
 }
 
-function termFontPx() {
-  const v = parseInt(localStorage.getItem('opsbox.termFont') || '13', 10);
-  return v >= 10 && v <= 24 ? v : 13;
+function updateShellMaxBtn() {
+  const btn = document.querySelector('[data-act="shellMax"]');
+  if (btn && S.curShell) btn.textContent = S.curShell.full ? '还原' : '最大化';
 }
 
-function applyTermFont(delta) {
-  const next = Math.min(24, Math.max(10, termFontPx() + delta));
-  localStorage.setItem('opsbox.termFont', String(next));
-  if (S.term) { S.term.options.fontSize = next; }
-  const lbl = $('#termFontLbl');
-  if (lbl) lbl.textContent = next + 'px';
-  setTimeout(() => { if (S.termFit) S.termFit(); }, 30);
+function createShell(host, box) {
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: termFontPx(),
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    scrollback: 3000,
+    theme: {
+      background: '#0b1220', foreground: '#d7e1f3', cursor: '#7aa2ff',
+      selectionBackground: '#26406b', black: '#1b2333', red: '#ff6b6b',
+      green: '#51cf66', yellow: '#fcc419', blue: '#5c9dff', magenta: '#c77dff',
+      cyan: '#4dd4ac', white: '#e6edf7', brightBlack: '#5b6a85',
+    },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(box);
+  return { hostId: host.id, host, term, fit, ws: null, box, closed: false, full: false };
+}
+
+function connectShell(host, st) {
+  (async () => {
+    let pp = '';
+    if (needsPassphraseFor(host)) {
+      pp = await askPassphrase(host.alias + ' 的私钥密码');
+      if (pp === null) { st.term.writeln('已取消：需要私钥密码才能建立终端。'); st.closed = true; return; }
+    }
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const qs = new URLSearchParams({
+      token: S.token,
+      passphrase: pp || '',
+      cols: String(st.term.cols || 120),
+      rows: String(st.term.rows || 32),
+    });
+    const ws = new WebSocket(`${proto}://${location.host}/api/hosts/${host.id}/pty?${qs.toString()}`);
+    ws.binaryType = 'arraybuffer';
+    st.ws = ws;
+    ws.onopen = () => { try { st.fit.fit(); } catch (_) {} };
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) st.term.write(new Uint8Array(ev.data));
+      else st.term.write(String(ev.data));
+    };
+    ws.onclose = () => { st.closed = true; try { st.term.writeln('\r\n[连接已关闭]'); } catch (_) {} };
+    ws.onerror = () => { try { st.term.writeln('\r\n[连接出错，请检查主机连通性或私钥密码]'); } catch (_) {} };
+    st.term.onData((d) => { if (st.ws && st.ws.readyState === 1) st.ws.send(d); });
+    st.term.onResize((e) => {
+      if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ type: 'resize', cols: e.cols, rows: e.rows }));
+    });
+    if (needsPassphraseFor(host)) S.passCache = Object.assign({}, S.passCache, { [host.id]: pp });
+    st.term.focus();
+  })();
 }
 
 function viewHostShell(host, main) {
-  closeTerm();
+  S.shells = S.shells || {};
   const head = host.authType === 'key' ? 'SSH 私钥' : '密码';
   main.innerHTML = `
     <div class="card shell-card">
@@ -993,6 +1042,25 @@ function viewHostShell(host, main) {
       <div class="shell-quick">${shellQuickHTML()}</div>
     </div>`;
 
+  const card = main.querySelector('.shell-card');
+  if (typeof Terminal === 'undefined') {
+    main.querySelector('#term').innerHTML = '<div class="muted small" style="padding:14px">终端组件加载失败：请确认 /vendor/xterm.min.js 可访问。</div>';
+    return;
+  }
+  let st = S.shells[host.id];
+  if (!st) {
+    st = createShell(host, main.querySelector('#term'));
+    S.shells[host.id] = st;
+    connectShell(host, st);
+    shellPrune();
+  } else {
+    st.host = host;
+    main.querySelector('#term').replaceWith(st.box);
+  }
+  S.curShell = st;
+  card.classList.toggle('shell-full', !!st.full);
+  updateShellMaxBtn();
+
   const bindChips = () => {
     main.querySelectorAll('.shell-quick [data-qgroup]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -1003,9 +1071,9 @@ function viewHostShell(host, main) {
     });
     main.querySelectorAll('.shell-quick [data-cmd]').forEach((b) => {
       b.addEventListener('click', () => {
-        if (!S.termWS || S.termWS.readyState !== 1) { toast('终端还没连上', 'bad'); return; }
+        if (!st.ws || st.ws.readyState !== 1) { toast('终端还没连上', 'bad'); return; }
         termSend(b.dataset.cmd + '\n');
-        if (S.term) S.term.focus();
+        st.term.focus();
       });
     });
   };
@@ -1018,74 +1086,20 @@ function viewHostShell(host, main) {
     }).catch(() => { S.shellCommands = []; });
   }
 
-  if (typeof Terminal === 'undefined') {
-    $('#term').innerHTML = '<div class="muted small" style="padding:14px">终端组件加载失败：请确认 /vendor/xterm.min.js 可访问。</div>';
-    return;
-  }
-  const term = new Terminal({
-    cursorBlink: true,
-    fontSize: termFontPx(),
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-    scrollback: 3000,
-    theme: {
-      background: '#0b1220', foreground: '#d7e1f3', cursor: '#7aa2ff',
-      selectionBackground: '#26406b', black: '#1b2333', red: '#ff6b6b',
-      green: '#51cf66', yellow: '#fcc419', blue: '#5c9dff', magenta: '#c77dff',
-      cyan: '#4dd4ac', white: '#e6edf7', brightBlack: '#5b6a85',
-    },
-  });
-  const fit = new FitAddon.FitAddon();
-  term.loadAddon(fit);
-  const box = $('#term');
-  term.open(box);
-  S.term = term;
-  S.termFit = () => { try { fit.fit(); } catch (_) {} };
-  try { fit.fit(); } catch (_) {}
-
-  (async () => {
-    let pp = '';
-    if (needsPassphraseFor(host)) {
-      pp = await askPassphrase(host.alias + ' 的私钥密码');
-      if (pp === null) { term.writeln('已取消：需要私钥密码才能建立终端。'); return; }
-    }
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const qs = new URLSearchParams({
-      token: S.token,
-      passphrase: pp || '',
-      cols: String(term.cols || 120),
-      rows: String(term.rows || 32),
-    });
-    const ws = new WebSocket(`${proto}://${location.host}/api/hosts/${host.id}/pty?${qs.toString()}`);
-    ws.binaryType = 'arraybuffer';
-    S.termWS = ws;
-    setTimeout(() => { try { fit.fit(); } catch (_) {} }, 60);
-    ws.onopen = () => { try { fit.fit(); } catch (_) {} };
-    ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) term.write(new Uint8Array(ev.data));
-      else term.write(String(ev.data));
-    };
-    ws.onclose = () => { term.writeln('\r\n[连接已关闭]'); };
-    ws.onerror = () => { term.writeln('\r\n[连接出错，请检查主机连通性或私钥密码]'); };
-    term.onData((d) => { if (ws.readyState === 1) ws.send(d); });
-    term.onResize((e) => {
-      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', cols: e.cols, rows: e.rows }));
-    });
-    if (needsPassphraseFor(host)) S.passCache = Object.assign({}, S.passCache, { [host.id]: pp });
-    term.focus();
-  })();
+  setTimeout(() => { try { st.fit.fit(); } catch (_) {} if (!st.closed) st.term.focus(); }, 60);
 }
 
 function toggleShellMax(force) {
+  const st = S.curShell;
   const card = document.querySelector('.shell-card');
-  const btn = document.querySelector('[data-act="shellMax"]');
-  if (!card) return;
-  const on = typeof force === 'boolean' ? force : !card.classList.contains('shell-full');
-  card.classList.toggle('shell-full', on);
-  if (btn) btn.textContent = on ? '还原' : '最大化';
-  setTimeout(() => { if (S.termFit) S.termFit(); if (S.term) S.term.focus(); }, 60);
+  if (!st || !card) return;
+  st.full = typeof force === 'boolean' ? force : !st.full;
+  card.classList.toggle('shell-full', st.full);
+  updateShellMaxBtn();
+  setTimeout(() => { try { st.fit.fit(); } catch (_) {} st.term.focus(); }, 60);
 }
 
-window.addEventListener('resize', () => { if (S.termFit) S.termFit(); });
+window.addEventListener('resize', () => { if (S.curShell && document.contains(S.curShell.box)) { try { S.curShell.fit.fit(); } catch (_) {} } });
 
 /* ============ 主机内页：计划任务 ============ */
 async function ensurePass(host) {
@@ -3575,9 +3589,10 @@ document.addEventListener('click', async (e) => {
         return cronAction('delete', id);
       case 'shellMax': return toggleShellMax();
       case 'termFont': return applyTermFont(parseInt(e.target.dataset.delta || '0', 10));
-      case 'shellClear': if (S.term) { S.term.clear(); S.term.focus(); } return;
+      case 'shellClear': { const t = S.curShell && S.curShell.term; if (t) { t.clear(); t.focus(); } return; }
       case 'shellCopy': {
-        const txt = S.term && S.term.hasSelection() ? S.term.getSelection() : '';
+        const t0 = S.curShell && S.curShell.term;
+        const txt = t0 && t0.hasSelection() ? t0.getSelection() : '';
         if (!txt) { toast('先在终端里选中文本再复制', 'bad'); return; }
         copyText(txt).then(() => toast('已复制选中内容', 'ok')).catch(() => toast('复制失败', 'bad'));
         return;

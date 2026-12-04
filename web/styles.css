@@ -493,3 +493,9 @@ label.checkbox input { width: auto; margin: 0; }
 .qgroup-btn.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .qgroup-btn .qcount { font-size: 11px; opacity: .6; font-weight: 400; }
 .shell-qcmds { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; padding-top: 2px; }
+
+/* 交互式终端（xterm.js） */
+.shell-term { height: 430px; background: #0b1220; border-radius: 10px; padding: 8px 6px 6px 10px; overflow: hidden; }
+.shell-card.shell-full .shell-term { height: calc(100vh - 210px); }
+.shell-term .xterm { height: 100%; }
+.shell-term .xterm-viewport { background: #0b1220 !important; }

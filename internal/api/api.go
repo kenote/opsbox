@@ -89,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/backup/restore", s.hostBackupRestore)
 		r.Post("/hosts/{id}/reset-hostkey", s.resetHostKey)
 		r.Post("/hosts/{id}/info", s.hostInfo)
+		r.Get("/hosts/{id}/pty", s.hostPTY)
 		r.Post("/hosts/{id}/doctor", s.hostDoctor)
 		r.Post("/hosts/{id}/doctor/fix", s.hostDoctorFix)
 		r.Post("/hosts/{id}/region", s.resolveHostRegion)

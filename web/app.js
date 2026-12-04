@@ -635,67 +635,6 @@ async function viewSites() {
 
 
 /* ============ 视图：浏览器命令行 ============ */
-function toggleShellMax(force) {
-  const card = document.querySelector('.shell-card');
-  const btn = document.querySelector('[data-act="shellMax"]');
-  if (!card) return;
-  const on = typeof force === 'boolean' ? force : !card.classList.contains('shell-full');
-  card.classList.toggle('shell-full', on);
-  if (btn) btn.textContent = on ? '还原' : '最大化';
-  const inp = $('#shellCmd');
-  if (inp) setTimeout(() => inp.focus(), 30);
-}
-
-async function viewShell() {
-  S.hosts = await api('/hosts');
-  setCrumb('<b>命令行</b>');
-  setTopActions('<button class="btn" data-act="shellMax">最大化</button><button class="btn" data-act="shellClear">清屏</button><button class="btn" data-act="shellCopy">复制输出</button>');
-  if (!S.hosts.length) { $('#view').innerHTML = noHostsHint('再试'); return; }
-  const prefer = S.shellHost && S.hosts.some((h) => h.id === S.shellHost)
-    ? S.shellHost
-    : (S.hosts.find((h) => h.status === 'ok') || S.hosts[0]).id;
-  S.shellHost = prefer;
-  S.shellLines = S.shellLines || [];
-  if (typeof S.shellHistIdx !== 'number') S.shellHistIdx = (S.shellHist || []).length;
-  const opts = S.hosts.map((h) => `<option value="${h.id}" ${h.id === prefer ? 'selected' : ''}>${esc(h.alias)} · ${esc(h.ip)}</option>`).join('');
-  $('#view').innerHTML = `
-    <div class="card shell-card">
-      <div class="shell-head">
-        <div>
-          <div class="page-title" style="font-size:18px;margin:0">命令行</div>
-          <div class="page-sub" style="margin:4px 0 0">在选中的主机上执行任意命令；输出只保存在本页面内存里，刷新即清空。</div>
-        </div>
-        <select id="shellHost" class="input" style="max-width:300px">${opts}</select>
-      </div>
-      <div class="shell-body mono" id="shellOut"></div>
-      <div class="shell-row">
-        <span class="shell-prompt mono">$</span>
-        <textarea id="shellCmd" class="input mono" rows="1" placeholder="输入命令，Enter 执行，Shift+Enter 换行；↑↓ 历史，Ctrl+L 清屏" autocomplete="off" spellcheck="false"></textarea>
-        <button class="btn pri" data-act="shellRun">执行</button>
-      </div>
-      <div class="small muted" id="shellMeta" style="margin-top:8px"></div>
-    </div>`;
-  renderShellMeta();
-  renderShellLines();
-  $('#shellHost').addEventListener('change', (e) => { S.shellHost = e.target.value; renderShellMeta(); });
-  const inp = $('#shellCmd');
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runShell(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); shellHistMove(-1); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); shellHistMove(1); }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); S.shellLines = []; renderShellLines(); }
-    else if (e.key === 'Escape') { toggleShellMax(false); }
-  });
-  main.querySelectorAll('[data-cmd]').forEach((b) => {
-    b.addEventListener('click', () => {
-      inp.value = b.dataset.cmd;
-      inp.focus();
-      inp.setSelectionRange(inp.value.length, inp.value.length);
-    });
-  });
-  setTimeout(() => inp.focus(), 40);
-}
-
 function shellQuickGroups() {
   const cmds = S.shellCommands || [];
   const order = [];
@@ -1001,38 +940,42 @@ function openBackupNew(host, onDone) {
   };
 }
 
+function closeTerm() {
+  if (S.termWS) {
+    try { S.termWS.onmessage = null; S.termWS.close(); } catch (_) {}
+    S.termWS = null;
+  }
+  if (S.term) {
+    try { S.term.dispose(); } catch (_) {}
+    S.term = null;
+  }
+  S.termFit = null;
+}
+
+function termSend(text) {
+  if (S.term && S.termWS && S.termWS.readyState === 1) S.termWS.send(text);
+}
+
 function viewHostShell(host, main) {
-  S.shellHost = host.id;
-  S.shellLinesByHost = S.shellLinesByHost || {};
-  S.shellLines = S.shellLinesByHost[host.id] || (S.shellLinesByHost[host.id] = []);
+  closeTerm();
   const head = host.authType === 'key' ? 'SSH 私钥' : '密码';
   main.innerHTML = `
     <div class="card shell-card">
       <div class="shell-head">
         <div>
-          <div class="page-title" style="font-size:17px;margin:0">命令行</div>
-          <div class="page-sub" style="margin:4px 0 0">${esc(host.username)}@${esc(host.ip)}:${host.port} · ${head}认证 · 输出只保存在本页面</div>
+          <div class="page-title" style="font-size:17px;margin:0">终端</div>
+          <div class="page-sub" style="margin:4px 0 0">${esc(host.username)}@${esc(host.ip)}:${host.port} · ${head}认证 · 交互式 SSH 终端</div>
         </div>
         <div class="inline-acts">
           <button class="btn" data-act="shellMax">最大化</button>
           <button class="btn" data-act="shellClear">清屏</button>
-          <button class="btn" data-act="shellCopy">复制输出</button>
+          <button class="btn" data-act="shellCopy">复制选中</button>
         </div>
       </div>
-      <div class="shell-body mono" id="shellOut"></div>
-      <div class="shell-row">
-        <span class="shell-prompt mono">$</span>
-        <input id="shellCmd" class="input mono" placeholder="输入命令回车执行；↑↓ 历史，Ctrl+L 清屏" autocomplete="off" spellcheck="false">
-        <button class="btn pri" data-act="shellRun">执行</button>
-      </div>
+      <div class="shell-term" id="term"></div>
       <div class="shell-quick">${shellQuickHTML()}</div>
     </div>`;
-  renderShellLines();
-  const inp = $('#shellCmd');
-  const autosize = () => {
-    inp.style.height = 'auto';
-    inp.style.height = Math.min(inp.scrollHeight, 180) + 'px';
-  };
+
   const bindChips = () => {
     main.querySelectorAll('.shell-quick [data-qgroup]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -1043,15 +986,12 @@ function viewHostShell(host, main) {
     });
     main.querySelectorAll('.shell-quick [data-cmd]').forEach((b) => {
       b.addEventListener('click', () => {
-        inp.value = b.dataset.cmd;
-        autosize();
-        inp.focus();
-        inp.setSelectionRange(inp.value.length, inp.value.length);
+        if (!S.termWS || S.termWS.readyState !== 1) { toast('终端还没连上', 'bad'); return; }
+        termSend(b.dataset.cmd + '\n');
+        if (S.term) S.term.focus();
       });
     });
   };
-  inp.addEventListener('input', autosize);
-  autosize();
   bindChips();
   if (!S.shellCommands || !S.shellCommands.length) {
     api('/shell/commands').then((r) => {
@@ -1060,16 +1000,75 @@ function viewHostShell(host, main) {
       if (q) { q.innerHTML = shellQuickHTML(); bindChips(); }
     }).catch(() => { S.shellCommands = []; });
   }
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); runShell(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); shellHistMove(-1); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); shellHistMove(1); }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); S.shellLines = []; shellAppend('note', ''); }
-    else if (e.key === 'Escape') { toggleShellMax(false); }
+
+  if (typeof Terminal === 'undefined') {
+    $('#term').innerHTML = '<div class="muted small" style="padding:14px">终端组件加载失败：请确认 /vendor/xterm.min.js 可访问。</div>';
+    return;
+  }
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: 13,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    scrollback: 3000,
+    theme: {
+      background: '#0b1220', foreground: '#d7e1f3', cursor: '#7aa2ff',
+      selectionBackground: '#26406b', black: '#1b2333', red: '#ff6b6b',
+      green: '#51cf66', yellow: '#fcc419', blue: '#5c9dff', magenta: '#c77dff',
+      cyan: '#4dd4ac', white: '#e6edf7', brightBlack: '#5b6a85',
+    },
   });
-  setTimeout(() => inp.focus(), 40);
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  const box = $('#term');
+  term.open(box);
+  S.term = term;
+  S.termFit = () => { try { fit.fit(); } catch (_) {} };
+  try { fit.fit(); } catch (_) {}
+
+  (async () => {
+    let pp = '';
+    if (needsPassphraseFor(host)) {
+      pp = await askPassphrase(host.alias + ' 的私钥密码');
+      if (pp === null) { term.writeln('已取消：需要私钥密码才能建立终端。'); return; }
+    }
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const qs = new URLSearchParams({
+      token: S.token,
+      passphrase: pp || '',
+      cols: String(term.cols || 120),
+      rows: String(term.rows || 32),
+    });
+    const ws = new WebSocket(`${proto}://${location.host}/api/hosts/${host.id}/pty?${qs.toString()}`);
+    ws.binaryType = 'arraybuffer';
+    S.termWS = ws;
+    setTimeout(() => { try { fit.fit(); } catch (_) {} }, 60);
+    ws.onopen = () => { try { fit.fit(); } catch (_) {} };
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) term.write(new Uint8Array(ev.data));
+      else term.write(String(ev.data));
+    };
+    ws.onclose = () => { term.writeln('\r\n[连接已关闭]'); };
+    ws.onerror = () => { term.writeln('\r\n[连接出错，请检查主机连通性或私钥密码]'); };
+    term.onData((d) => { if (ws.readyState === 1) ws.send(d); });
+    term.onResize((e) => {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', cols: e.cols, rows: e.rows }));
+    });
+    if (needsPassphraseFor(host)) S.passCache = Object.assign({}, S.passCache, { [host.id]: pp });
+    term.focus();
+  })();
 }
 
+function toggleShellMax(force) {
+  const card = document.querySelector('.shell-card');
+  const btn = document.querySelector('[data-act="shellMax"]');
+  if (!card) return;
+  const on = typeof force === 'boolean' ? force : !card.classList.contains('shell-full');
+  card.classList.toggle('shell-full', on);
+  if (btn) btn.textContent = on ? '还原' : '最大化';
+  setTimeout(() => { if (S.termFit) S.termFit(); if (S.term) S.term.focus(); }, 60);
+}
+
+window.addEventListener('resize', () => { if (S.termFit) S.termFit(); });
 
 /* ============ 主机内页：计划任务 ============ */
 async function ensurePass(host) {
@@ -3558,11 +3557,11 @@ document.addEventListener('click', async (e) => {
         if (!(await confirmModal('删除这条计划任务？', '删除后无法恢复。'))) return;
         return cronAction('delete', id);
       case 'shellMax': return toggleShellMax();
-      case 'shellClear': S.shellLines = []; renderShellLines(); return;
+      case 'shellClear': if (S.term) { S.term.clear(); S.term.focus(); } return;
       case 'shellCopy': {
-        const txt = (S.shellLines || []).map((l) => (l.kind === 'cmd' ? '$ ' : '') + l.text).join('\n');
-        if (!txt) { toast('还没有输出', 'err'); return; }
-        copyText(txt).then(() => toast('已复制输出', 'ok')).catch(() => toast('复制失败', 'err'));
+        const txt = S.term && S.term.hasSelection() ? S.term.getSelection() : '';
+        if (!txt) { toast('先在终端里选中文本再复制', 'bad'); return; }
+        copyText(txt).then(() => toast('已复制选中内容', 'ok')).catch(() => toast('复制失败', 'bad'));
         return;
       }
       case 'refreshHost': toast('正在刷新…'); await viewHost(id); return;

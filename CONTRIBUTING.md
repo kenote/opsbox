@@ -1,38 +1,40 @@
-# 贡献指南
+# Contributing
 
-感谢愿意帮忙。这个项目很小，流程尽量轻。
+Thanks for helping out. This is a small project — keep the process light.
 
-## 开发环境
+English | [简体中文](CONTRIBUTING.zh-CN.md)
+
+## Development setup
 
 - Go 1.23+
-- 不需要 Node.js：前端是 `web/app.js` + `styles.css` + `index.html`，通过 `go:embed` 打包
+- No Node.js required: the frontend is `web/app.js` + `styles.css` + `index.html`, embedded with `go:embed`
 
 ```bash
 git clone https://github.com/kenote/opsbox.git
 cd opsbox
-make build   # bin/opsbox 与 bin/opsboxctl
+make build   # bin/opsbox and bin/opsboxctl
 make run
 make test
 make vet
 ```
 
-## 提交前
+## Before you submit
 
-- `make vet` 和 `make test` 必须通过，`gofmt` 格式干净
-- 改前端后至少跑一次 `node --check web/app.js`
-- 新增接口时同时更新 `README.md` 的能力表；新增应用包请放在 `internal/packages/builtin/<name>/`，并提供 `manifest.yaml` 与 `compose.yaml.tmpl`
+- `make vet` and `make test` must pass, and `gofmt` must be clean
+- After changing the frontend, run `node --check web/app.js` at least once
+- When adding an API, update the feature table in `README.md`; new app packages go under `internal/packages/builtin/<name>/` with both `manifest.yaml` and `compose.yaml.tmpl`
 
-## 提交信息
+## Commit messages
 
-- 使用中文或英文均可，建议 `type: 摘要`，例如 `feat: 支持应用包导出`、`fix: 修复 SSH 端口保护判断`
-- 一个提交只做一件事
+- Chinese or English is fine. Prefer `type: summary`, e.g. `feat: support package export` or `fix: correct SSH port protection check`
+- One commit should do one thing
 
-## Pull Request
+## Pull requests
 
-- 描述改动动机、验证方式（真机/本地 mock 均可）
-- 涉及界面改动的附截图更佳
-- 不引入与功能无关的格式化改动
+- Describe the motivation and how you tested it (real host or local mock are both fine)
+- Screenshots are welcome for UI changes
+- Do not include formatting changes unrelated to the feature
 
-## 安全问题
+## Security
 
-请勿在 Issue 中公开漏洞细节，按 [SECURITY.md](SECURITY.md) 私下报告。
+Please do not disclose vulnerability details in issues; report them privately as described in [SECURITY.md](SECURITY.md).

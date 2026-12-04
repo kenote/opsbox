@@ -139,6 +139,10 @@ make build     # 构建两个二进制
 - 站点证书真机验证（需要真实域名）
 - 多主机批量操作
 
+## 贡献
+
+欢迎 Issue 与 Pull Request，请先看 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) 与[行为准则](CODE_OF_CONDUCT.zh-CN.md)。
+
 ## 许可证
 
 [MIT](LICENSE)

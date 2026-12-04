@@ -141,6 +141,10 @@ The frontend is `web/app.js + styles.css + index.html`, embedded with `go:embed`
 - Real-domain verification of site certificates
 - Multi-host batch operations
 
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 [MIT](LICENSE)

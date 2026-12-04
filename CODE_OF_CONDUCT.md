@@ -1,24 +1,26 @@
-# 行为准则
+# Code of Conduct
 
-## 我们的承诺
+English | [简体中文](CODE_OF_CONDUCT.zh-CN.md)
 
-为了营造开放、友好的环境，参与者应尊重不同经验、身份与观点的贡献者，避免人身攻击、歧视性言论和骚扰。
+## Our pledge
 
-## 期望行为
+To create an open and friendly environment, participants are expected to respect contributors with different experience, identities and opinions, and to avoid personal attacks, discriminatory language and harassment.
 
-- 使用友好、包容的语言
-- 尊重不同的技术选择与意见
-- 接受建设性批评，聚焦问题本身
-- 尊重他人的隐私，不公开他人的服务器地址、密钥、令牌等敏感信息
+## Expected behavior
 
-## 不可接受的行为
+- Use friendly, inclusive language
+- Respect different technical choices and opinions
+- Accept constructive criticism and focus on the problem itself
+- Respect other people's privacy; never publish their server addresses, keys, tokens or other sensitive information
 
-- 侮辱、贬损、歧视性言论
-- 公开骚扰、跟踪或未经允许公开他人隐私信息
-- 在 Issue/PR 中粘贴真实密码、私钥、访问令牌
+## Unacceptable behavior
 
-## 执行
+- Insults, derogatory remarks or discriminatory language
+- Public harassment, stalking, or publishing someone's private information without permission
+- Posting real passwords, private keys or access tokens in issues or pull requests
 
-维护者有权删除不当内容、关闭讨论，必要时拉黑账号。违规行为可通过仓库的 Security 页面私下联系维护者。
+## Enforcement
 
-本准则改编自 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)。
+Maintainers may remove inappropriate content, close discussions, and block accounts when necessary. Violations can be reported privately to the maintainers through the repository's Security page.
+
+This policy is adapted from [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).

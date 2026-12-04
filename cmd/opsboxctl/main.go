@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 )
@@ -28,6 +29,7 @@ var (
 type client struct {
 	base  string
 	token string
+	data  string
 	hc    *http.Client
 }
 
@@ -43,6 +45,10 @@ func main() {
 		fatal(err)
 	}
 	if err := run(c, flag.Arg(0), flag.Args()[1:]); err != nil {
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			fmt.Fprintf(os.Stderr, "提示：%s 没有服务在监听，endpoint 可能来自旧的运行记录。\n", c.base)
+			fmt.Fprintf(os.Stderr, "      数据目录：%s；用 -url http://127.0.0.1:端口 或 -data 服务启动时的数据目录 覆盖。\n", c.data)
+		}
 		fatal(err)
 	}
 }
@@ -165,7 +171,7 @@ func newClient() (*client, error) {
 	if token == "" {
 		return nil, errors.New("缺少访问令牌：用 -token 或 OPSBOX_TOKEN 指定，或保证数据目录下有 token 文件")
 	}
-	return &client{base: strings.TrimRight(base, "/"), token: token, hc: &http.Client{Timeout: 0}}, nil
+	return &client{base: strings.TrimRight(base, "/"), token: token, data: data, hc: &http.Client{Timeout: 0}}, nil
 }
 
 func (c *client) do(method, path string, body any) (map[string]any, error) {

@@ -31,6 +31,8 @@ var (
 	siteFileRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 	siteAllowRe  = regexp.MustCompile(`(?m)^#\s*opsbox-allow:\s*(.+)$`)
 	siteRootBody = regexp.MustCompile(`(?m)^\s*root\s+\*\s+(\S+)`)
+	maxSizeRe    = regexp.MustCompile(`max_size\s+([^\s}]+)`)
+	maxBodyRe    = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$`)
 )
 
 type siteRule struct {
@@ -41,6 +43,10 @@ type siteRule struct {
 	Root     string   `json:"root"`
 	Allowed  []string `json:"allowed,omitempty"`
 	Browse   bool     `json:"browse,omitempty"`
+	Encode   bool     `json:"encode,omitempty"`
+	MaxBody  string   `json:"maxBody,omitempty"`
+	Stream   bool     `json:"stream,omitempty"`
+	Extra    string   `json:"extra,omitempty"`
 	File     string   `json:"file"`
 }
 
@@ -123,15 +129,57 @@ func logBlock(domain string) string {
 	return "\tlog {\n\t\toutput file " + siteLogFile(domain) + " {\n\t\t\troll_size 5MiB\n\t\t\troll_keep 3\n\t\t}\n\t}\n"
 }
 
-func renderSite(domain, upstream string, allowed []string) string {
-	return "# managed by OpsBox\n" + allowComment(allowed) + siteAddr(domain) + " {\n\treverse_proxy " + upstream + "\n" + logBlock(domain) + "}\n"
+// siteOpts 是站点级的高级选项（压缩、请求体上限、SSE、附加指令）。
+type siteOpts struct {
+	Encode  bool
+	MaxBody string
+	Stream  bool
+	Extra   string
+}
+
+func extraBlock(extra string) string {
+	if strings.TrimSpace(extra) == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\t# opsbox-extra-begin\n")
+	for _, line := range strings.Split(strings.TrimRight(extra, "\n"), "\n") {
+		b.WriteString("\t" + line + "\n")
+	}
+	b.WriteString("\t# opsbox-extra-end\n")
+	return b.String()
+}
+
+func renderSite(domain, upstream string, allowed []string, o siteOpts) string {
+	var b strings.Builder
+	b.WriteString("# managed by OpsBox\n")
+	b.WriteString(allowComment(allowed))
+	b.WriteString(siteAddr(domain) + " {\n")
+	if o.Stream {
+		b.WriteString("\treverse_proxy " + upstream + " {\n")
+		b.WriteString("\t\tflush_interval -1\n")
+		b.WriteString("\t\ttransport http {\n\t\t\tread_timeout 1h\n\t\t\twrite_timeout 1h\n\t\t}\n")
+		b.WriteString("\t}\n")
+	} else {
+		b.WriteString("\treverse_proxy " + upstream + "\n")
+	}
+	if o.Encode {
+		b.WriteString("\tencode zstd gzip\n")
+	}
+	if o.MaxBody != "" {
+		b.WriteString("\trequest_body {\n\t\tmax_size " + o.MaxBody + "\n\t}\n")
+	}
+	b.WriteString(extraBlock(o.Extra))
+	b.WriteString(logBlock(domain))
+	b.WriteString("}\n")
+	return b.String()
 }
 
 // staticRoot 是静态站点的默认内容目录。
 func staticRoot(domain string) string { return "/opt/opsbox/static/" + siteKey(domain) }
 
 // renderStaticSite 生成由 Caddy file_server 直接托管静态文件的站点。
-func renderStaticSite(domain, root string, allowed []string, browse bool, browseTpl string) string {
+func renderStaticSite(domain, root string, allowed []string, browse bool, browseTpl string, o siteOpts) string {
 	fs := "file_server"
 	if browse {
 		// 勾选「允许浏览目录」时：优先输出文件列表（索引名换成不会存在的文件），
@@ -143,7 +191,15 @@ func renderStaticSite(domain, root string, allowed []string, browse bool, browse
 		// 浏览目录模式下，HTML 以纯文本展示（方便查看/复制源码）。
 		htmlType = "text/plain; charset=utf-8"
 	}
-	return "# managed by OpsBox (static)\n" + allowComment(allowed) + siteAddr(domain) + " {\n\troot * " + root + "\n\t" + fs + "\n\t@html path *.html *.htm\n\theader @html Content-Type \"" + htmlType + "\"\n\tencode gzip\n" + logBlock(domain) + "}\n"
+	enc := "encode gzip\n"
+	if o.Encode {
+		enc = "encode zstd gzip\n"
+	}
+	maxBody := ""
+	if o.MaxBody != "" {
+		maxBody = "\trequest_body {\n\t\tmax_size " + o.MaxBody + "\n\t}\n"
+	}
+	return "# managed by OpsBox (static)\n" + allowComment(allowed) + siteAddr(domain) + " {\n\troot * " + root + "\n\t" + fs + "\n\t@html path *.html *.htm\n\theader @html Content-Type \"" + htmlType + "\"\n\t" + enc + maxBody + extraBlock(o.Extra) + logBlock(domain) + "}\n"
 }
 
 func parseSiteFiles(out string) []siteRule {
@@ -179,6 +235,21 @@ func parseSiteFiles(out string) []siteRule {
 				if c = strings.TrimSpace(c); c != "" {
 					cur.Allowed = append(cur.Allowed, c)
 				}
+			}
+		}
+		cur.Encode = strings.Contains(content, "encode zstd gzip")
+		cur.Stream = strings.Contains(content, "flush_interval -1")
+		if m := maxSizeRe.FindStringSubmatch(content); len(m) == 2 {
+			cur.MaxBody = m[1]
+		}
+		if i := strings.Index(content, "# opsbox-extra-begin\n"); i >= 0 {
+			rest := content[i+len("# opsbox-extra-begin\n"):]
+			if j := strings.Index(rest, "# opsbox-extra-end"); j >= 0 {
+				var lines []string
+				for _, ln := range strings.Split(strings.TrimRight(rest[:j], "\n"), "\n") {
+					lines = append(lines, strings.TrimPrefix(ln, "\t"))
+				}
+				cur.Extra = strings.TrimSpace(strings.Join(lines, "\n"))
 			}
 		}
 		if strings.Contains(content, "file_server") {
@@ -226,6 +297,15 @@ func caddyKind(cl *ssh.Client) string {
 	return strings.TrimSpace(out)
 }
 
+// validateCaddy 在重载前校验 Caddyfile 语法，坏配置直接回滚，避免拖垮整个网关。
+func validateCaddy(cl *ssh.Client) (string, error) {
+	cmd := `if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx opsbox-caddy; then ` +
+		`docker exec opsbox-caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
+		`elif command -v caddy >/dev/null 2>&1; then caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
+		`else echo "未找到 Caddy（容器或宿主机），无法校验"; exit 1; fi`
+	return sshx.Run(cl, cmd)
+}
+
 func reloadCaddy(cl *ssh.Client) (string, error) {
 	cmd := `if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx opsbox-caddy; then ` +
 		`docker exec opsbox-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
@@ -267,6 +347,10 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		Root       string `json:"root"`
 		Allowed    string `json:"allowed"`
 		Browse     bool   `json:"browse"`
+		Encode     bool   `json:"encode"`
+		MaxBody    string `json:"maxBody"`
+		Stream     bool   `json:"stream"`
+		Extra      string `json:"extra"`
 		OldDomain  string `json:"oldDomain"`
 		Passphrase string `json:"passphrase"`
 	}
@@ -275,6 +359,15 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	upstream := strings.TrimSpace(req.Upstream)
+	opts := siteOpts{Encode: req.Encode, MaxBody: strings.TrimSpace(req.MaxBody), Stream: req.Stream, Extra: strings.TrimRight(req.Extra, "\n")}
+	if opts.MaxBody != "" && !maxBodyRe.MatchString(opts.MaxBody) {
+		writeErr(w, http.StatusBadRequest, "max_size 写法不合法，例如 100GB、512MB，留空表示不限制")
+		return
+	}
+	if strings.Contains(opts.Extra, "=== ") || strings.Count(opts.Extra, "{") != strings.Count(opts.Extra, "}") {
+		writeErr(w, http.StatusBadRequest, "附加指令里不能包含 === 标记，且花括号必须成对")
+		return
+	}
 	typ := strings.TrimSpace(req.Type)
 	if typ == "" {
 		typ = "proxy"
@@ -312,7 +405,7 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		contentRoot = root
-		content = renderStaticSite(domain, root, allowed, req.Browse, browseTpl)
+		content = renderStaticSite(domain, root, allowed, req.Browse, browseTpl, opts)
 		mkdirCmd = "mkdir -p " + siteDir + " " + root + " && "
 		kindText = "静态 " + root
 	} else {
@@ -320,7 +413,7 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "上游不合法，格式 host:port，例如 127.0.0.1:3000")
 			return
 		}
-		content = renderSite(domain, upstream, allowed)
+		content = renderSite(domain, upstream, allowed, opts)
 		mkdirCmd = "mkdir -p " + siteDir + " && "
 	}
 	file, _ := siteFile(domain)
@@ -333,6 +426,8 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "目标未安装 Caddy，请先在主机上执行「部署基础环境」并勾选 Caddy")
 		return
 	}
+	// 保存前留一份旧内容，校验失败时回滚。
+	oldContent := sshx.RunSoft(cl, "cat "+file+" 2>/dev/null")
 	// 静态站点需要把 /opt/opsbox/static 挂进 Caddy 容器；非 80/443 端口还需要发布端口。
 	needPort := 0
 	if i := strings.LastIndex(domain, ":"); i >= 0 {
@@ -401,6 +496,16 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		" && chmod 644 " + file
 	if out, err := sshx.Run(cl, writeCmd); err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "写入站点文件失败", "output": out})
+		return
+	}
+	if out, err := validateCaddy(cl); err != nil {
+		if strings.TrimSpace(oldContent) != "" {
+			encOld := base64.StdEncoding.EncodeToString([]byte(oldContent))
+			sshx.RunSoft(cl, "printf '%s' "+encOld+" | base64 -d > "+file)
+		} else {
+			sshx.RunSoft(cl, privPrefix(cl)+"rm -f "+file)
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "站点配置校验失败，已回滚", "output": strings.TrimSpace(out)})
 		return
 	}
 	if out, err := reloadCaddy(cl); err != nil {

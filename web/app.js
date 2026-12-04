@@ -3056,7 +3056,7 @@ async function openSites(hostId, mount) {
       <div class="table-wrap"><table><thead><tr><th>域名</th><th>类型</th><th>目标</th><th class="r">操作</th></tr></thead><tbody>
       ${sites.length ? sites.map((st) => `<tr><td class="mono small">${esc(st.domain)}<div class="site-open-wrap"><a class="site-open" href="${esc(siteURL(st.domain))}" target="_blank" rel="noopener">新窗口打开 ↗</a></div></td>
         <td><span class="badge ${st.type === 'static' ? 'ok' : 'warn'}">${st.type === 'static' ? '静态' : '反代'}</span></td>
-        <td class="mono small">${esc(st.type === 'static' ? (st.root || '—') : (st.upstream || '—'))}${st.allowed && st.allowed.length ? `<div class="small muted">来源：${esc(st.allowed.join(', '))}</div>` : ''}${st.browse ? '<div class="small muted">可浏览目录</div>' : ''}</td>
+        <td class="mono small">${esc(st.type === 'static' ? (st.root || '—') : (st.upstream || '—'))}${st.allowed && st.allowed.length ? `<div class="small muted">来源：${esc(st.allowed.join(', '))}</div>` : ''}${st.browse ? '<div class="small muted">可浏览目录</div>' : ''}${(st.encode || st.stream || st.maxBody) ? `<div class="small muted">${[st.encode ? '压缩' : '', st.stream ? 'SSE' : '', st.maxBody ? 'max_size ' + esc(st.maxBody) : ''].filter(Boolean).join(' · ')}</div>` : ''}</td>
         <td class="r"><button class="btn sm" data-site="log" data-domain="${esc(st.domain)}">日志</button>
         <button class="btn sm" data-site="edit" data-domain="${esc(st.domain)}">编辑</button>
         <button class="btn sm" data-site="check" data-domain="${esc(st.domain)}">检查 HTTPS</button>
@@ -3080,6 +3080,14 @@ async function openSites(hostId, mount) {
       </div>
       <div style="margin-top:10px"><label>来源 IP / CIDR（可选，仅对带端口的地址生效）</label>
         <input id="sAllow" placeholder="留空=公网可访问；多个用逗号分隔，如 1.2.3.4,10.0.0.0/8"></div>
+      <details style="margin-top:10px"><summary class="small muted" style="cursor:pointer">高级选项：压缩 / SSE / 请求体上限 / 附加指令</summary>
+        <div class="grid2" style="margin-top:8px">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer"><input type="checkbox" id="sEncode" style="width:auto;margin:0"> 压缩（zstd + gzip）</label>
+          <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer"><input type="checkbox" id="sStream" style="width:auto;margin:0"> 流式转发（SSE：关闭缓冲、超时 1h）</label>
+        </div>
+        <div style="margin-top:8px"><label>请求体上限 max_size（可选，如 100GB）</label><input id="sMaxBody" placeholder="留空表示不限制"></div>
+        <div style="margin-top:8px"><label>附加指令（追加到站点块内，每行一条）</label><textarea id="sExtra" rows="4" placeholder="header X-Frame-Options DENY"></textarea></div>
+      </details>
       <div class="small muted" style="margin:8px 0 12px">域名需已解析到这台 VPS，且 80/443 已放行，Caddy 会自动申请证书；也可用 IP:端口（如 203.0.113.10:8080）走明文 HTTP，端口会自动开在 Caddy 容器上，记得在防火墙/云安全组放行。静态站点：zip 会解压到内容目录，index.html 放在根目录即可访问。</div>
       <div style="display:flex;justify-content:flex-end"><button class="btn pri" data-site="save">添加 / 更新站点</button></div>`;
   };
@@ -3119,6 +3127,10 @@ async function openSites(hostId, mount) {
         mask.querySelector('#sUp').value = st.upstream || '';
         mask.querySelector('#sRoot').value = st.root || '';
         mask.querySelector('#sAllow').value = (st.allowed || []).join(',');
+        mask.querySelector('#sEncode').checked = !!st.encode;
+        mask.querySelector('#sStream').checked = !!st.stream;
+        mask.querySelector('#sMaxBody').value = st.maxBody || '';
+        mask.querySelector('#sExtra').value = st.extra || '';
         mask.querySelector('#sBrowse').checked = !!st.browse;
         const stat = st.type === 'static';
         mask.querySelector('#sProxyWrap').style.display = stat ? 'none' : '';
@@ -3147,10 +3159,14 @@ async function openSites(hostId, mount) {
         const zipEl = mask.querySelector('#sZip');
         const zip = typ === 'static' && zipEl && zipEl.files ? zipEl.files[0] : null;
         const allow = mask.querySelector('#sAllow').value.trim();
+        const extra = mask.querySelector('#sExtra').value;
+        const maxBody = mask.querySelector('#sMaxBody').value.trim();
+        const encode = mask.querySelector('#sEncode').checked;
+        const stream = mask.querySelector('#sStream').checked;
         const browse = mask.querySelector('#sBrowse').checked;
         if (!domain) { toast('请输入域名', 'bad'); return; }
         if (typ === 'proxy' && !up) { toast('请输入上游地址', 'bad'); return; }
-        const r = await api(`/hosts/${host.id}/sites/save`, { method: 'POST', body: { domain, type: typ, upstream: up, root, allowed: allow, browse, oldDomain: editDomain, passphrase: pp } });
+        const r = await api(`/hosts/${host.id}/sites/save`, { method: 'POST', body: { domain, type: typ, upstream: up, root, allowed: allow, browse, encode, stream, maxBody, extra, oldDomain: editDomain, passphrase: pp } });
         sites = r.sites || [];
         editDomain = '';
         render();

@@ -232,6 +232,7 @@
     '已安装': 'Installed',
     '缺失': 'Missing',
     '去应用市场': 'Go to marketplace',
+    '去应用市场 →': 'Go to marketplace →',
     '还没有部署应用': 'No deployed apps yet',
     '连接信息': 'Connection',
     '主机密钥': 'Host key',
@@ -410,7 +411,18 @@
     [/^(\d+) 台主机 ·$/, '$1 hosts ·'],
     [/^(\d+) 个应用$/, '$1 apps'],
     [/^(\d+) 台$/, '$1'],
-    [/^(\d+) 个$/, '$1']
+    [/^(\d+) 个$/, '$1'],
+    [/^采集时刻 (.+)$/, 'Collected at $1'],
+    [/^认证 (密码|密钥) · (.+)$/, (all, a, b) => `Auth ${a === '密码' ? 'password' : 'key'} · ${b}`],
+    [/^(\d+) 容器 \/ (\d+) 镜像$/, '$1 containers / $2 images'],
+    [/^约 (\d+) MB 内存$/, '~$1 MB RAM'],
+    [/^(\d+) 个挂载点$/, '$1 mount points'],
+    [/^(\d+) 个缺失$/, '$1 missing'],
+    [/^(\d+) 核 \/ (.+)$/, '$1 vCPU / $2'],
+    [/^端口 (\d+)$/, 'Port $1'],
+    [/^版本 (.+)$/, 'Version $1'],
+    [/^当前主机：(.+)$/, 'Current host: $1'],
+    [/^来自 (\d+) 台主机的 Caddy 站点，共 (\d+) 个$/, 'Caddy sites from $1 hosts, $2 total']
   ];
   const KEY = 'opsbox.lang';
   function lang() {
@@ -438,7 +450,10 @@
     let out = EN[m[2]];
     if (!out) {
       for (const [re, to] of PATTERNS) {
-        if (re.test(m[2])) { out = m[2].replace(re, to); break; }
+        if (re.test(m[2])) {
+          out = typeof to === 'function' ? m[2].replace(re, to) : m[2].replace(re, to);
+          break;
+        }
       }
     }
     if (out && out !== m[2]) node.nodeValue = m[1] + out + m[3];

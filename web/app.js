@@ -1050,6 +1050,7 @@ function viewHostShell(host, main) {
           <button class="btn" data-act="shellMax">最大化</button>
           <button class="btn" data-act="shellClear">清屏</button>
           <button class="btn" data-act="shellCopy">复制选中</button>
+          <button class="btn" data-act="shellClose" title="关闭该主机的 SSH 会话">断开</button>
         </div>
       </div>
       <div class="shell-term" id="term"></div>
@@ -3604,6 +3605,29 @@ document.addEventListener('click', async (e) => {
       case 'shellMax': return toggleShellMax();
       case 'termFont': return applyTermFont(parseInt(e.target.dataset.delta || '0', 10));
       case 'shellClear': { const t = S.curShell && S.curShell.term; if (t) { t.clear(); t.focus(); } return; }
+      case 'shellClose': {
+        const st = S.curShell;
+        if (!st) return;
+        const hid = st.hostId;
+        closeTerm(hid);
+        const main = $('#hostMain');
+        if (main) {
+          main.innerHTML = `<div class="card shell-card" style="padding:34px;text-align:center">
+            <div style="font-size:15px;font-weight:600">终端已断开</div>
+            <div class="muted" style="margin:6px 0 16px">${esc(hid)} 的 SSH 会话已关闭</div>
+            <button class="btn primary" data-act="shellReconnect" data-id="${esc(hid)}">重新连接</button>
+          </div>`;
+        }
+        return;
+      }
+      case 'shellReconnect': {
+        const id = e.target.dataset.id;
+        const host = (S.hosts || []).find((h) => h.id === id);
+        if (!host) { toast('主机不存在，请刷新后重试', 'bad'); return; }
+        const main = $('#hostMain');
+        if (main) viewHostShell(host, main);
+        return;
+      }
       case 'shellCopy': {
         const t0 = S.curShell && S.curShell.term;
         const txt = t0 && t0.hasSelection() ? t0.getSelection() : '';

@@ -496,6 +496,9 @@ label.checkbox input { width: auto; margin: 0; }
 
 /* 交互式终端（xterm.js） */
 .shell-term { height: 430px; background: #0b1220; border-radius: 10px; padding: 8px 6px 6px 10px; overflow: hidden; }
-.shell-card.shell-full .shell-term { height: calc(100vh - 210px); }
+.shell-card.shell-full { overflow: hidden; }
+.shell-card.shell-full .shell-head { flex: none; }
+.shell-card.shell-full .shell-term { height: auto; flex: 1 1 0; min-height: 0; }
+.shell-card.shell-full .shell-quick { flex: none; max-height: 26%; overflow: auto; padding-top: 2px; }
 .shell-term .xterm { height: 100%; }
 .shell-term .xterm-viewport { background: #0b1220 !important; }

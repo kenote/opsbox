@@ -956,6 +956,20 @@ function termSend(text) {
   if (S.term && S.termWS && S.termWS.readyState === 1) S.termWS.send(text);
 }
 
+function termFontPx() {
+  const v = parseInt(localStorage.getItem('opsbox.termFont') || '13', 10);
+  return v >= 10 && v <= 24 ? v : 13;
+}
+
+function applyTermFont(delta) {
+  const next = Math.min(24, Math.max(10, termFontPx() + delta));
+  localStorage.setItem('opsbox.termFont', String(next));
+  if (S.term) { S.term.options.fontSize = next; }
+  const lbl = $('#termFontLbl');
+  if (lbl) lbl.textContent = next + 'px';
+  setTimeout(() => { if (S.termFit) S.termFit(); }, 30);
+}
+
 function viewHostShell(host, main) {
   closeTerm();
   const head = host.authType === 'key' ? 'SSH 私钥' : '密码';
@@ -967,6 +981,9 @@ function viewHostShell(host, main) {
           <div class="page-sub" style="margin:4px 0 0">${esc(host.username)}@${esc(host.ip)}:${host.port} · ${head}认证 · 交互式 SSH 终端</div>
         </div>
         <div class="inline-acts">
+          <button class="btn" data-act="termFont" data-delta="-1" title="缩小字号">A−</button>
+          <span class="muted small" id="termFontLbl">${termFontPx()}px</span>
+          <button class="btn" data-act="termFont" data-delta="1" title="放大字号">A+</button>
           <button class="btn" data-act="shellMax">最大化</button>
           <button class="btn" data-act="shellClear">清屏</button>
           <button class="btn" data-act="shellCopy">复制选中</button>
@@ -1007,7 +1024,7 @@ function viewHostShell(host, main) {
   }
   const term = new Terminal({
     cursorBlink: true,
-    fontSize: 13,
+    fontSize: termFontPx(),
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     scrollback: 3000,
     theme: {
@@ -3557,6 +3574,7 @@ document.addEventListener('click', async (e) => {
         if (!(await confirmModal('删除这条计划任务？', '删除后无法恢复。'))) return;
         return cronAction('delete', id);
       case 'shellMax': return toggleShellMax();
+      case 'termFont': return applyTermFont(parseInt(e.target.dataset.delta || '0', 10));
       case 'shellClear': if (S.term) { S.term.clear(); S.term.focus(); } return;
       case 'shellCopy': {
         const txt = S.term && S.term.hasSelection() ? S.term.getSelection() : '';

@@ -502,6 +502,8 @@ async function loadHostInfo(id, askPP, silent, passphrase) {
     renderInfo(info, id);
     if (hasOld && !silent) toast('系统信息已刷新', 'ok');
   } catch (e) {
+    // 页面已切换（#infoArea 被移除）时不再提示，避免把导航导致的 DOM 错误当成刷新失败。
+    if (!document.contains(area)) return;
     const pp = /passphrase|密码短语/i.test(e.message);
     if (pp && !askPP) {
       const host = S.hosts.find((h) => h.id === id) || await api('/hosts/' + id).catch(() => null);
@@ -557,7 +559,9 @@ function renderInfo(info, id) {
   const fwHtml = fw.status === 'active' ? '<span class="badge ok">已启用</span>'
     : fw.status === 'inactive' ? '<span class="badge warn">未启用</span>'
     : '<span class="badge">未检测到 UFW</span>';
-  $('#infoArea').innerHTML = `
+  const area = $('#infoArea');
+  if (!area) return;
+  area.innerHTML = `
     <div class="grid4">
       <div class="stat"><div class="k">CPU</div><div class="v">${cpuPct.toFixed(0)}%</div>
         <div class="bar ${barClass(cpuPct)}" style="margin:7px 0 6px"><i style="width:${cpuPct}%"></i></div>

@@ -967,6 +967,20 @@ function updateShellMaxBtn() {
   if (btn && S.curShell) btn.textContent = S.curShell.full ? '还原' : '最大化';
 }
 
+function termFontPx() {
+  const v = parseInt(localStorage.getItem('opsbox.termFont') || '13', 10);
+  return v >= 10 && v <= 24 ? v : 13;
+}
+
+function applyTermFont(delta) {
+  const next = Math.min(24, Math.max(10, termFontPx() + delta));
+  localStorage.setItem('opsbox.termFont', String(next));
+  if (S.curShell && S.curShell.term) { S.curShell.term.options.fontSize = next; }
+  const lbl = $('#termFontLbl');
+  if (lbl) lbl.textContent = next + 'px';
+  setTimeout(() => { if (S.curShell) { try { S.curShell.fit.fit(); } catch (_) {} } }, 30);
+}
+
 function createShell(host, box) {
   const term = new Terminal({
     cursorBlink: true,

@@ -289,6 +289,7 @@
     '语言 / Language': 'Language / 语言',
     '切换后页面会重新加载。': 'The page will reload after switching.',
     "添加": "Add",
+    "香港-01": "Hong Kong-01",
     "别名": "Alias",
     "IP / 域名": "IP / domain",
     "SSH 端口": "SSH port",

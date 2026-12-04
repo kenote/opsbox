@@ -3090,8 +3090,8 @@ async function openSites(hostId, mount) {
       </details>
       <div class="small muted" style="margin:8px 0 12px">域名需已解析到这台 VPS，且 80/443 已放行，Caddy 会自动申请证书；也可用 IP:端口（如 203.0.113.10:8080）走明文 HTTP，端口会自动开在 Caddy 容器上，记得在防火墙/云安全组放行。静态站点：zip 会解压到内容目录，index.html 放在根目录即可访问。</div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
-        ${editDomain ? '<button class="btn" data-site="cancel">取消编辑</button>' : ''}
-        <button class="btn pri" data-site="save">${editDomain ? '更新站点' : '添加 / 更新站点'}</button>
+        <button class="btn" id="sCancel" data-site="cancel" style="display:none">取消编辑</button>
+        <button class="btn pri" data-site="save">添加 / 更新站点</button>
       </div>`;
   };
 
@@ -3138,12 +3138,20 @@ async function openSites(hostId, mount) {
         const stat = st.type === 'static';
         mask.querySelector('#sProxyWrap').style.display = stat ? 'none' : '';
         mask.querySelector('#sStaticWrap').style.display = stat ? '' : 'none';
+        const cancelBtn = mask.querySelector('#sCancel');
+        const saveBtn = mask.querySelector('[data-site="save"]');
+        if (cancelBtn) cancelBtn.style.display = '';
+        if (saveBtn) saveBtn.textContent = '更新站点';
         mask.querySelector('#sDomain').scrollIntoView({ block: 'center' });
         toast('已载入站点信息，修改后点下方「更新站点」');
         return;
       }
       if (op === 'cancel') {
         editDomain = '';
+        const cancelBtn = mask.querySelector('#sCancel');
+        const saveBtn = mask.querySelector('[data-site="save"]');
+        if (cancelBtn) cancelBtn.style.display = 'none';
+        if (saveBtn) saveBtn.textContent = '添加 / 更新站点';
         for (const id of ['#sDomain', '#sUp', '#sRoot', '#sAllow', '#sMaxBody', '#sExtra']) {
           const node = mask.querySelector(id);
           if (node) node.value = '';

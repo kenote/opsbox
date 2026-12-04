@@ -286,6 +286,16 @@
     '切换后页面会重新加载。': 'The page will reload after switching.'
   };
 
+  // 带变量的动态文案：正则匹配后整句替换（$1 保留原值）。
+  const PATTERNS = [
+    [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
+      'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
+    [/^检查于 (.+)$/, 'Checked at $1'],
+    [/^(\d+) 台主机 ·$/, '$1 hosts ·'],
+    [/^(\d+) 个应用$/, '$1 apps'],
+    [/^(\d+) 台$/, '$1'],
+    [/^(\d+) 个$/, '$1']
+  ];
   const KEY = 'opsbox.lang';
   function lang() {
     try {
@@ -309,7 +319,12 @@
     if (!raw) return;
     const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
     if (!m) return;
-    const out = EN[m[2]];
+    let out = EN[m[2]];
+    if (!out) {
+      for (const [re, to] of PATTERNS) {
+        if (re.test(m[2])) { out = m[2].replace(re, to); break; }
+      }
+    }
     if (out && out !== m[2]) node.nodeValue = m[1] + out + m[3];
   }
   function walk(root) {

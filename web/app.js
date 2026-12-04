@@ -450,7 +450,7 @@ async function viewHost(id, tab) {
       <div class="grow"><a href="#/apps/${d.id}">${esc(d.pkgTitle)}</a> ${d.domain ? `<span class="small muted">${esc(d.domain)}</span>` : ''}</div>
       ${statusBadge(d.status)}</div>`).join('');
     main.innerHTML = `
-      <div id="infoArea"></div>
+      <div id="infoArea" data-host="${id}"></div>
       <div class="grid2 stack" style="margin-top:16px">
         <div class="card"><div class="card-head"><h3>已部署应用</h3><a class="hint" href="#/apps">去应用市场 →</a></div>
           <div class="card-body">${depRows || '<span class="muted small">还没有部署应用</span>'}</div></div>
@@ -560,7 +560,7 @@ function renderInfo(info, id) {
     : fw.status === 'inactive' ? '<span class="badge warn">未启用</span>'
     : '<span class="badge">未检测到 UFW</span>';
   const area = $('#infoArea');
-  if (!area) return;
+  if (!area || (area.dataset.host && area.dataset.host !== id)) return;
   area.innerHTML = `
     <div class="grid4">
       <div class="stat"><div class="k">CPU</div><div class="v">${cpuPct.toFixed(0)}%</div>

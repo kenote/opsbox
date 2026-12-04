@@ -9,7 +9,7 @@
 
 | 模块 | 能力 |
 | --- | --- |
-| 主机 | 增删改查、密码/私钥认证、主机密钥 TOFU 校验、连接测试（TCP → 认证 → 执行分段计时） |
+| 主机 | 增删改查、密码/私钥认证、主机密钥 TOFU 校验、连接测试（TCP → 认证 → 执行分段计时）；SSH 连接可走系统代理 / 环境变量 / SOCKS5 / HTTP 代理 |
 | 系统信息 | 一条 SSH 会话采集系统/CPU/内存/磁盘/网络/Docker/Caddy/UFW/时间与主机名，兼容精简系统 |
 | 基础环境 | 一键在 Ubuntu/Debian 安装 Docker + Compose、Caddy、UFW、常用工具（unzip/zip/tar/rsync 等），幂等、实时日志 |
 | 应用市场 | 内置 Gitea、WireGuard、Hermes Agent、OpenMausBot、Shiqu；支持自定义包编辑 / 导入 / 导出 / 删除 |

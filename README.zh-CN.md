@@ -1,0 +1,144 @@
+![CI](https://github.com/kenote/opsbox/actions/workflows/ci.yml/badge.svg)
+![Release](https://github.com/kenote/opsbox/actions/workflows/release.yml/badge.svg)
+
+[English](README.md) | 简体中文
+
+# OpsBox · 本地运维台
+
+在本地跑的单用户运维工具：读取本机 SSH 私钥，连上 VPS 做基础环境部署、系统信息采集、应用一键安装、站点与文件管理。**程序跑在你自己的电脑，不部署到 VPS；被管服务器不需要装 agent。**
+
+## 特性
+
+| 模块 | 能力 |
+| --- | --- |
+| 主机 | 增删改查、密码/私钥认证、主机密钥 TOFU 校验、连接测试（TCP → 认证 → 执行分段计时）；SSH 连接可走系统代理 / 环境变量 / SOCKS5 / HTTP 代理 |
+| 系统信息 | 一条 SSH 会话采集系统/CPU/内存/磁盘/网络/Docker/Caddy/UFW/时间与主机名，兼容精简系统 |
+| 基础环境 | 一键在 Ubuntu/Debian 安装 Docker + Compose、Caddy、UFW、常用工具（unzip/zip/tar/rsync 等），幂等、实时日志 |
+| 应用市场 | 内置 Gitea、WireGuard、Hermes Agent、OpenMausBot、Shiqu；支持自定义包编辑 / 导入 / 导出 / 删除 |
+| 部署 | 选主机、域名（可选，不填走 IP:端口）、端口、部署目录；渲染 compose、拉镜像、起容器、健康检查、初始化命令、可选 Caddy 站点 |
+| 应用管理 | 通过 SSH 隧道打开应用、重启、下载客户端、部署记录清理 |
+| 站点 | Caddy 站点增删改、静态站点上传 zip、IP:端口、目录浏览、访问白名单、访问日志、按 UFW 同步端口 |
+| 文件 | 目录树、断点续传分片上传（大文件）、上传文件夹、新建/改名/移动/复制/删除、权限、打包下载、在线解压、系统目录保护 |
+| 容器 | 容器启停/重启/日志/删除、镜像拉取与清理、数据目录迁移、镜像源、卷与网络管理 |
+| 磁盘 | 挂载、扩容（含 LVM 与滑块）、交换区管理 |
+| 防火墙 | UFW 规则查看/允许/删除/批量删除、启用停用、重启、重载，SSH 端口保护 |
+| 计划任务 | crontab 查看、添加、停用/启用、删除 |
+| 备份 | 应用配置/站点/静态文件/可选数据卷打包备份，下载、上传恢复、删除 |
+| 系统体检 | 磁盘/inode/负载/内存/Docker/Caddy/NTP/失败服务检查与一键修复 |
+| 终端 | 浏览器内 xterm.js 交互式 SSH 终端（按主机），切页签/切主机保持会话，有独立的终端管理页；另提供本地 CLI `opsboxctl` |
+
+## 界面
+
+| 主机 | 应用市场 |
+| :---: | :---: |
+| ![主机列表](docs/screenshots/hosts.png) | ![应用市场](docs/screenshots/apps.png) |
+
+## 快速开始
+
+### 方式一：下载预编译包
+
+从 [Releases](https://github.com/kenote/opsbox/releases/latest) 按平台下载：macOS / Linux 是 `opsbox_<版本>_<系统>_<架构>.tar.gz`，Windows 是 `opsbox_<版本>_windows_<架构>.zip`。
+
+```bash
+# macOS / Linux
+tar -xzf opsbox_v0.3.1_darwin_arm64.tar.gz
+./opsbox
+```
+
+```powershell
+# Windows PowerShell
+Expand-Archive opsbox_v0.3.1_windows_amd64.zip -DestinationPath .
+.\opsbox.exe
+```
+
+macOS 未签名，首次打开若被拦截，执行一次 `xattr -d com.apple.quarantine ./opsbox`；Windows 若弹 SmartScreen，点「更多信息 → 仍要运行」。
+
+如需校验下载完整性，对比同页的 `checksums.txt`。
+
+### 方式二：从源码构建
+
+需要 Go 1.23+（`go.mod` 里的最低版本）。Windows 用 `go build -o bin\opsbox.exe ./cmd\opsbox`，`make` 目标仅适用于 macOS/Linux。
+
+```bash
+git clone https://github.com/kenote/opsbox.git
+cd opsbox
+make build     # 产出 bin/opsbox 与 bin/opsboxctl
+./bin/opsbox   # 默认监听 127.0.0.1 随机端口
+```
+
+终端会打印带 token 的地址，例如：
+
+```
+管理地址: http://127.0.0.1:49731/?token=xxxx
+数据目录: /Users/you/.opsbox
+```
+
+浏览器打开即可。常用参数：
+
+```bash
+./bin/opsbox -addr 127.0.0.1:7788 -data ~/.opsbox -no-open
+```
+
+## 数据与安全
+
+- 数据目录默认 `~/.opsbox`：`opsbox.db`（SQLite）、`secret.key`（AES-256-GCM 加密主机密码/参数）、`token`（访问令牌）、`packages/`（自定义应用包）。
+- 只监听 `127.0.0.1`，启动时生成随机 token；可用 `settings` 页轮换令牌。
+- 私钥只在原地读取（类型/位数/指纹/passphrase 标记），不复制、不上传。
+- 主机首次连接记录 SSH 主机密钥指纹（TOFU），之后不匹配直接拒绝。
+- 应用参数里的密钥类字段在本地加密保存。
+- 安全模型与漏洞报告方式见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
+
+## 内置应用包
+
+应用包 = `manifest.yaml` + `compose.yaml.tmpl`，模板变量 `.Domain` / `.Port` / `.Host` / `.Image` / `.Container` / `{{ .P "key" }}`。
+
+| 包 | 说明 |
+| --- | --- |
+| `gitea` | 轻量 Git 托管；域名走 HTTPS，不填域名走 IP:端口 |
+| `wireguard` | WireGuard + wg-easy Web 管理；无需域名，走 SSH 隧道打开 |
+| `hermes-agent` | Nous Research Hermes Agent；默认接 DeepSeek，可改 OpenRouter |
+| `openmausbot` | OpenMausBot 多 Bot 工作台，自带 Caddy 边车转发 |
+| `shiqu` | 石渠个人云盘：api + downloader + PostgreSQL |
+
+## 目录结构
+
+```
+cmd/opsbox        服务入口
+cmd/opsboxctl     命令行客户端
+internal/api      HTTP 接口（主機/部署/站点/文件/容器/防火墙/备份/体检…）
+internal/deploy   部署、基础环境、Caddy 接线
+internal/packages 应用包解析与内置包
+internal/sshx     SSH 连接、执行、系统信息采集
+internal/store    SQLite 存储与加密
+web               嵌入式前端（原生 JS，无构建步骤）
+```
+
+## 开发
+
+```bash
+make test      # go test ./...
+make vet       # go vet ./...
+make build     # 构建两个二进制
+```
+
+前端是 `web/app.js + styles.css + index.html`，通过 `go:embed` 打包，改完重新 `make build` 即可，没有 node 构建步骤。
+
+## 常见问题
+
+**为什么不做成 SaaS / 远程代理？** 私钥不出本机，服务器也不需要装 agent；程序崩了不影响业务。
+
+**支持哪些服务器系统？** 基础环境目前只适配 Ubuntu / Debian（apt）；其他发行版需要手动装 Docker 与 Caddy，文件、容器、站点等 SSH 能力仍可用。
+
+**数据存在哪？** 默认 `~/.opsbox`，备份目录里包含 SQLite、加密密钥和访问令牌；换机时复制整个目录即可。
+
+**应用包从哪来？** 内置 Gitea / WireGuard / Hermes Agent / OpenMausBot / Shiqu，也可以自己写 `manifest.yaml` + `compose.yaml.tmpl` 后在应用市场导入 zip。
+
+## 路线图
+
+- 应用升级 / 回滚 / 卸载
+- 站点证书真机验证（需要真实域名）
+- 多主机批量操作
+
+## 许可证
+
+[MIT](LICENSE)

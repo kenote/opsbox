@@ -1,41 +1,45 @@
 ![CI](https://github.com/kenote/opsbox/actions/workflows/ci.yml/badge.svg)
 ![Release](https://github.com/kenote/opsbox/actions/workflows/release.yml/badge.svg)
 
-# OpsBox · 本地运维台
+# OpsBox · Local Ops Console
 
-在本地跑的单用户运维工具：读取本机 SSH 私钥，连上 VPS 做基础环境部署、系统信息采集、应用一键安装、站点与文件管理。**程序跑在你自己的电脑，不部署到 VPS；被管服务器不需要装 agent。**
+English | [简体中文](README.zh-CN.md)
 
-## 特性
+A single-user ops tool that runs on your own machine: it reads SSH keys that already exist on your laptop, connects to your VPS to bootstrap the base environment, collect system information, install apps with one click, and manage sites, files, containers and firewalls.
 
-| 模块 | 能力 |
+**OpsBox runs locally — it is never deployed to the VPS, and managed servers need no agent.**
+
+## Features
+
+| Module | Capabilities |
 | --- | --- |
-| 主机 | 增删改查、密码/私钥认证、主机密钥 TOFU 校验、连接测试（TCP → 认证 → 执行分段计时）；SSH 连接可走系统代理 / 环境变量 / SOCKS5 / HTTP 代理 |
-| 系统信息 | 一条 SSH 会话采集系统/CPU/内存/磁盘/网络/Docker/Caddy/UFW/时间与主机名，兼容精简系统 |
-| 基础环境 | 一键在 Ubuntu/Debian 安装 Docker + Compose、Caddy、UFW、常用工具（unzip/zip/tar/rsync 等），幂等、实时日志 |
-| 应用市场 | 内置 Gitea、WireGuard、Hermes Agent、OpenMausBot、Shiqu；支持自定义包编辑 / 导入 / 导出 / 删除 |
-| 部署 | 选主机、域名（可选，不填走 IP:端口）、端口、部署目录；渲染 compose、拉镜像、起容器、健康检查、初始化命令、可选 Caddy 站点 |
-| 应用管理 | 通过 SSH 隧道打开应用、重启、下载客户端、部署记录清理 |
-| 站点 | Caddy 站点增删改、静态站点上传 zip、IP:端口、目录浏览、访问白名单、访问日志、按 UFW 同步端口 |
-| 文件 | 目录树、断点续传分片上传（大文件）、上传文件夹、新建/改名/移动/复制/删除、权限、打包下载、在线解压、系统目录保护 |
-| 容器 | 容器启停/重启/日志/删除、镜像拉取与清理、数据目录迁移、镜像源、卷与网络管理 |
-| 磁盘 | 挂载、扩容（含 LVM 与滑块）、交换区管理 |
-| 防火墙 | UFW 规则查看/允许/删除/批量删除、启用停用、重启、重载，SSH 端口保护 |
-| 计划任务 | crontab 查看、添加、停用/启用、删除 |
-| 备份 | 应用配置/站点/静态文件/可选数据卷打包备份，下载、上传恢复、删除 |
-| 系统体检 | 磁盘/inode/负载/内存/Docker/Caddy/NTP/失败服务检查与一键修复 |
-| 命令行 | 浏览器内命令页面（按主机），快捷命令可自定义分组；另提供本地 CLI `opsboxctl` |
+| Hosts | CRUD, password or SSH-key auth, host-key TOFU verification, connection test (TCP → auth → exec with per-stage timing); SSH through system proxy / env vars / SOCKS5 / HTTP proxy |
+| System info | One SSH session collects OS / CPU / memory / disks / network / Docker / Caddy / UFW / time and hostname; tolerant of minimal systems |
+| Base environment | One-click install of Docker + Compose, Caddy, UFW and common tools (unzip/zip/tar/rsync) on Ubuntu/Debian; idempotent with live logs |
+| App marketplace | Built-in Gitea, WireGuard, Hermes Agent, OpenMausBot and Shiqu; custom packages can be edited / imported / exported / deleted |
+| Deploy | Pick a host, optional domain (IP:port when empty), port and deploy directory; renders compose, pulls the image, starts containers, runs health checks and init commands, optionally creates a Caddy site |
+| App management | Open apps over SSH tunnels, restart, download clients, clean up deployment records |
+| Sites | Manage Caddy sites, upload static-site zips, IP:port sites, directory browsing, IP allow-lists, access logs, UFW port sync |
+| Files | Directory tree, resumable chunked uploads for large files, folder upload, create/rename/move/copy/delete, permissions, tar download, online extraction, system-directory protection |
+| Containers | Start/stop/restart/logs/remove containers, pull and prune images, migrate the data directory, registry mirrors, volumes and networks |
+| Disks | Mount, expand (including LVM and a size slider), swap management |
+| Firewall | View/allow/delete/batch-delete UFW rules, enable/disable, restart, reload, SSH-port protection |
+| Cron | View, add, disable/enable and delete crontab entries |
+| Backup | Package app configs, sites, static files and optional data volumes; download, upload-and-restore, delete |
+| Health check | Disk/inode/load/memory/Docker/Caddy/NTP/failed-service checks with one-click fixes |
+| Terminal | Interactive xterm.js SSH terminal per host, persistent sessions across page switches, with a session manager |
 
-## 界面
+## Screenshots
 
-| 主机 | 应用市场 |
+| Hosts | App marketplace |
 | :---: | :---: |
-| ![主机列表](docs/screenshots/hosts.png) | ![应用市场](docs/screenshots/apps.png) |
+| ![Host list](docs/screenshots/hosts.png) | ![App marketplace](docs/screenshots/apps.png) |
 
-## 快速开始
+## Quick start
 
-### 方式一：下载预编译包
+### Option 1: download a release
 
-从 [Releases](https://github.com/kenote/opsbox/releases/latest) 按平台下载：macOS / Linux 是 `opsbox_<版本>_<系统>_<架构>.tar.gz`，Windows 是 `opsbox_<版本>_windows_<架构>.zip`。
+Grab the archive for your platform from [Releases](https://github.com/kenote/opsbox/releases/latest): macOS / Linux use `opsbox_<version>_<os>_<arch>.tar.gz`, Windows uses `opsbox_<version>_windows_<arch>.zip`.
 
 ```bash
 # macOS / Linux
@@ -49,94 +53,94 @@ Expand-Archive opsbox_v0.3.1_windows_amd64.zip -DestinationPath .
 .\opsbox.exe
 ```
 
-macOS 未签名，首次打开若被拦截，执行一次 `xattr -d com.apple.quarantine ./opsbox`；Windows 若弹 SmartScreen，点「更多信息 → 仍要运行」。
+The macOS build is unsigned; if Gatekeeper blocks it, run `xattr -d com.apple.quarantine ./opsbox` once. On Windows, choose “More info → Run anyway” if SmartScreen appears.
 
-如需校验下载完整性，对比同页的 `checksums.txt`。
+To verify a download, compare it against the `checksums.txt` on the same release page.
 
-### 方式二：从源码构建
+### Option 2: build from source
 
-需要 Go 1.23+（`go.mod` 里的最低版本）。Windows 用 `go build -o bin\opsbox.exe ./cmd\opsbox`，`make` 目标仅适用于 macOS/Linux。
+Requires Go 1.23+ (minimum in `go.mod`). On Windows use `go build -o bin\opsbox.exe ./cmd\opsbox`; the `make` targets are macOS/Linux only.
 
 ```bash
 git clone https://github.com/kenote/opsbox.git
 cd opsbox
-make build     # 产出 bin/opsbox 与 bin/opsboxctl
-./bin/opsbox   # 默认监听 127.0.0.1 随机端口
+make build     # produces bin/opsbox and bin/opsboxctl
+./bin/opsbox   # listens on a random 127.0.0.1 port
 ```
 
-终端会打印带 token 的地址，例如：
+The terminal prints an address with a token, for example:
 
 ```
-管理地址: http://127.0.0.1:49731/?token=xxxx
-数据目录: /Users/you/.opsbox
+Management URL: http://127.0.0.1:49731/?token=xxxx
+Data directory: /Users/you/.opsbox
 ```
 
-浏览器打开即可。常用参数：
+Open it in a browser. Common flags:
 
 ```bash
 ./bin/opsbox -addr 127.0.0.1:7788 -data ~/.opsbox -no-open
 ```
 
-## 数据与安全
+## Data & security
 
-- 数据目录默认 `~/.opsbox`：`opsbox.db`（SQLite）、`secret.key`（AES-256-GCM 加密主机密码/参数）、`token`（访问令牌）、`packages/`（自定义应用包）。
-- 只监听 `127.0.0.1`，启动时生成随机 token；可用 `settings` 页轮换令牌。
-- 私钥只在原地读取（类型/位数/指纹/passphrase 标记），不复制、不上传。
-- 主机首次连接记录 SSH 主机密钥指纹（TOFU），之后不匹配直接拒绝。
-- 应用参数里的密钥类字段在本地加密保存。
-- 安全模型与漏洞报告方式见 [SECURITY.md](SECURITY.md)。
+- Data directory defaults to `~/.opsbox`: `opsbox.db` (SQLite), `secret.key` (AES-256-GCM key for host passwords and app parameters), `token` (access token) and `packages/` (custom app packages).
+- Only listens on `127.0.0.1` with a random token generated at startup; rotate it on the Settings page.
+- Private keys are referenced in place (type, bits, fingerprint, passphrase flag) and never copied or uploaded.
+- The SSH host key fingerprint is recorded on first connect (TOFU); later mismatches are rejected.
+- Secret fields in app parameters are encrypted at rest.
+- See [SECURITY.md](SECURITY.md) for the security model and vulnerability reporting.
 
-## 内置应用包
+## Built-in app packages
 
-应用包 = `manifest.yaml` + `compose.yaml.tmpl`，模板变量 `.Domain` / `.Port` / `.Host` / `.Image` / `.Container` / `{{ .P "key" }}`。
+A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `.Domain` / `.Port` / `.Host` / `.Image` / `.Container` / `{{ .P "key" }}`.
 
-| 包 | 说明 |
+| Package | Description |
 | --- | --- |
-| `gitea` | 轻量 Git 托管；域名走 HTTPS，不填域名走 IP:端口 |
-| `wireguard` | WireGuard + wg-easy Web 管理；无需域名，走 SSH 隧道打开 |
-| `hermes-agent` | Nous Research Hermes Agent；默认接 DeepSeek，可改 OpenRouter |
-| `openmausbot` | OpenMausBot 多 Bot 工作台，自带 Caddy 边车转发 |
-| `shiqu` | 石渠个人云盘：api + downloader + PostgreSQL |
+| `gitea` | Lightweight Git hosting; uses HTTPS with a domain, IP:port otherwise |
+| `wireguard` | WireGuard + wg-easy web UI; no domain needed, open it over an SSH tunnel |
+| `hermes-agent` | Nous Research Hermes Agent; defaults to DeepSeek, can be switched to OpenRouter |
+| `openmausbot` | Multi-bot workspace with a bundled Caddy sidecar |
+| `shiqu` | Shiqu personal cloud drive: api + downloader + PostgreSQL |
 
-## 目录结构
+## Repository layout
 
 ```
-cmd/opsbox        服务入口
-cmd/opsboxctl     命令行客户端
-internal/api      HTTP 接口（主機/部署/站点/文件/容器/防火墙/备份/体检…）
-internal/deploy   部署、基础环境、Caddy 接线
-internal/packages 应用包解析与内置包
-internal/sshx     SSH 连接、执行、系统信息采集
-internal/store    SQLite 存储与加密
-web               嵌入式前端（原生 JS，无构建步骤）
+cmd/opsbox        server entrypoint
+cmd/opsboxctl     CLI client
+internal/api      HTTP API (hosts/deploy/sites/files/containers/firewall/backup/health…)
+internal/deploy   deployment, base environment, Caddy wiring
+internal/packages package parsing and built-in packages
+internal/sshx     SSH connections, exec and system-info collection
+internal/store    SQLite storage and encryption
+web               embedded frontend (vanilla JS, no build step)
 ```
 
-## 开发
+## Development
 
 ```bash
 make test      # go test ./...
 make vet       # go vet ./...
-make build     # 构建两个二进制
+make build     # build both binaries
 ```
 
-前端是 `web/app.js + styles.css + index.html`，通过 `go:embed` 打包，改完重新 `make build` 即可，没有 node 构建步骤。
+The frontend is `web/app.js + styles.css + index.html`, embedded with `go:embed`. Change it, run `make build` again — there is no node build step.
 
-## 常见问题
+## FAQ
 
-**为什么不做成 SaaS / 远程代理？** 私钥不出本机，服务器也不需要装 agent；程序崩了不影响业务。
+**Why not SaaS / a remote agent?** Private keys never leave your machine and servers need no agent; if OpsBox crashes, your services are unaffected.
 
-**支持哪些服务器系统？** 基础环境目前只适配 Ubuntu / Debian（apt）；其他发行版需要手动装 Docker 与 Caddy，文件、容器、站点等 SSH 能力仍可用。
+**Which server OSes are supported?** The base environment currently targets Ubuntu / Debian (apt). Other distributions can still use SSH-based features like files, containers and sites if Docker and Caddy are installed manually.
 
-**数据存在哪？** 默认 `~/.opsbox`，备份目录里包含 SQLite、加密密钥和访问令牌；换机时复制整个目录即可。
+**Where is data stored?** `~/.opsbox` by default; the directory holds SQLite, the encryption key and the access token. Copy the whole directory to move to another machine.
 
-**应用包从哪来？** 内置 Gitea / WireGuard / Hermes Agent / OpenMausBot / Shiqu，也可以自己写 `manifest.yaml` + `compose.yaml.tmpl` 后在应用市场导入 zip。
+**Where do app packages come from?** Built-in packages plus your own `manifest.yaml` + `compose.yaml.tmpl`, imported as a zip from the marketplace.
 
-## 路线图
+## Roadmap
 
-- 应用升级 / 回滚 / 卸载
-- 站点证书真机验证（需要真实域名）
-- 多主机批量操作
+- App upgrade / rollback / uninstall
+- Real-domain verification of site certificates
+- Multi-host batch operations
 
-## 许可证
+## License
 
 [MIT](LICENSE)

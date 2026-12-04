@@ -1,21 +1,23 @@
-# 安全策略
+# Security Policy
 
-## 支持范围
+English | [简体中文](SECURITY.zh-CN.md)
 
-仅最新 Release（当前 `0.3.x`）接收安全修复。
+## Supported versions
 
-## 报告漏洞
+Only the latest release (currently `0.3.x`) receives security fixes.
 
-请**不要**公开 Issue。请通过 GitHub 的 [Private vulnerability reporting](https://github.com/kenote/opsbox/security/advisories/new) 提交，附上：
+## Reporting a vulnerability
 
-- 影响版本与复现步骤
-- 影响范围（本地越权、SSH 凭据泄露、命令注入、站点绕过等）
-- 如有可能，给出修复建议
+Please **do not** open a public issue. Report it through GitHub [Private vulnerability reporting](https://github.com/kenote/opsbox/security/advisories/new) with:
 
-## 安全模型
+- Affected version and reproduction steps
+- Impact scope (local privilege escalation, SSH credential leakage, command injection, site bypass, etc.)
+- A suggested fix if you have one
 
-- 只监听 `127.0.0.1`，用启动时生成的随机 token 鉴权
-- 主机密码与应用密钥参数用 AES-256-GCM 加密存本地（`secret.key` 权限 0600）
-- 私钥只读引用，不复制、不上传
-- SSH 主机密钥首次记录（TOFU），指纹变化直接拒绝
-- 所有远端命令经过参数校验与单引号转义，文件路径禁止穿越
+## Security model
+
+- Listens only on `127.0.0.1` and authenticates with a random token generated at startup
+- Host passwords and secret app parameters are encrypted at rest with AES-256-GCM (the `secret.key` file is 0600)
+- Private keys are referenced read-only; they are never copied or uploaded
+- SSH host keys are recorded on first connect (TOFU); a changed fingerprint is rejected
+- All remote commands are argument-checked and single-quote escaped, and file paths are protected against traversal

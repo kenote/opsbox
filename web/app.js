@@ -1668,6 +1668,15 @@ async function viewSettings() {
   setTopActions('');
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">设置</h1><div class="page-sub">全局参数，存本地 SQLite</div></div></div>
+
+    <div class="card" style="max-width:720px;margin-bottom:14px"><div class="card-body">
+      <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px">语言 / Language</label>
+      <select id="langSel" style="max-width:240px" onchange="localStorage.setItem('opsbox.lang',this.value);location.reload()">
+        <option value="zh"${(window.opsboxLang?opsboxLang():'zh')==='zh'?' selected':''}>简体中文</option>
+        <option value="en"${(window.opsboxLang?opsboxLang():'zh')==='en'?' selected':''}>English</option>
+      </select>
+      <div class="small muted" style="margin-top:4px">切换后页面会重新加载。</div>
+    </div></div>
     <div class="card" style="max-width:720px"><div class="card-body">
       <div class="form-grid">
         <div class="full"><label>Caddy 证书邮箱</label>

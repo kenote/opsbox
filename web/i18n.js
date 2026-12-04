@@ -403,6 +403,16 @@
     "正在连接…": "Connecting…"
   };
 
+  const COUNTRY = {
+    '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
+    '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',
+    '印度': 'India', '荷兰': 'Netherlands', '俄罗斯': 'Russia', '巴西': 'Brazil', '内网': 'Private network'
+  };
+  function trCountry(s) {
+    for (const k in COUNTRY) if (s.indexOf(k) >= 0) return s.replace(k, COUNTRY[k]);
+    return s;
+  }
+
   // 带变量的动态文案：正则匹配后整句替换（$1 保留原值）。
   const PATTERNS = [
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
@@ -414,6 +424,7 @@
     [/^(\d+) 个$/, '$1'],
     [/^采集时刻 (.+)$/, 'Collected at $1'],
     [/^认证 (密码|密钥) · (.+)$/, (all, a, b) => `Auth ${a === '密码' ? 'password' : 'key'} · ${b}`],
+    [/^(· )(.*?) · 认证 (密码|密钥) ·$/, (all, pre, region, kind) => `${pre}${trCountry(region)} · Auth ${kind === '密码' ? 'password' : 'key'} ·`],
     [/^(\d+) 容器 \/ (\d+) 镜像$/, '$1 containers / $2 images'],
     [/^约 (\d+) MB 内存$/, '~$1 MB RAM'],
     [/^(\d+) 个挂载点$/, '$1 mount points'],

@@ -288,7 +288,7 @@ function openTaskTerminal(taskId, title, onDone) {
 }
 
 /* ============ 路由 ============ */
-const NAV_MAP = { hosts: 'hosts', host: 'hosts', apps: 'apps', deploy: 'apps', tasks: 'tasks', keys: 'keys', settings: 'settings' };
+const NAV_MAP = { hosts: 'hosts', host: 'hosts', apps: 'apps', deploy: 'apps', tasks: 'tasks', terminals: 'terminals', keys: 'keys', settings: 'settings' };
 
 function go(hash) { location.hash = hash; }
 
@@ -305,6 +305,7 @@ async function route() {
     case 'apps': return parts[1] ? viewAppDetail(parts[1]) : viewApps();
     case 'deploy': return viewDeploy(parts[1] || 'gitea', query.get('host') || '');
     case 'tasks': return parts[1] ? viewTask(parts[1]) : viewTasks();
+    case 'terminals': return viewTerminals();
     case 'keys': return viewKeys();
     case 'settings': return viewSettings();
     default: return viewHosts();
@@ -997,7 +998,7 @@ function createShell(host, box) {
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(box);
-  return { hostId: host.id, host, term, fit, ws: null, box, closed: false, full: false };
+  return { hostId: host.id, host, term, fit, ws: null, box, closed: false, full: false, openedAt: Date.now() };
 }
 
 function connectShell(host, st) {
@@ -1501,6 +1502,53 @@ async function viewAppDetail(id) {
           <button class="btn sm" data-act="restartDep" data-id="${d.id}">重启</button></div>
       </div></div>
     </div>`;
+}
+
+/* ============ 视图：终端会话 ============ */
+function renderShellOffline(hostId) {
+  const main = $('#hostMain');
+  if (!main) return;
+  main.innerHTML = `<div class="card shell-card" style="padding:34px;text-align:center">
+    <div style="font-size:15px;font-weight:600">终端已断开</div>
+    <div class="muted" style="margin:6px 0 16px">该主机的 SSH 会话已关闭</div>
+    <button class="btn primary" data-act="shellReconnect" data-id="${esc(hostId)}">重新连接</button>
+  </div>`;
+}
+
+function disconnectShell(hostId) {
+  const hash = location.hash || '';
+  closeTerm(hostId);
+  if (hash.indexOf('#/hosts/' + hostId + '/shell') === 0) renderShellOffline(hostId);
+}
+
+async function viewTerminals() {
+  setCrumb('终端');
+  S.shells = S.shells || {};
+  const list = Object.values(S.shells);
+  setTopActions(list.length
+    ? '<button class="btn danger" data-act="termKillAll">断开全部</button>'
+    : '');
+  const body = list.length ? `<div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>主机</th><th>状态</th><th>认证</th><th>打开时间</th><th></th></tr></thead>
+      <tbody>${list.map((st) => {
+        const h = st.host || {};
+        const connected = st.ws && st.ws.readyState === 1 && !st.closed;
+        const cur = S.curShell === st;
+        return `<tr>
+          <td><div style="font-weight:600">${esc(h.alias || h.ip || st.hostId)}${cur ? ' <span class="badge ok">当前</span>' : ''}</div>
+              <div class="muted small mono">${esc(h.ip || '')}${h.port ? ':' + h.port : ''}</div></td>
+          <td>${connected ? '<span class="badge ok">保持中</span>' : '<span class="badge warn">已断开</span>'}</td>
+          <td>${h.authType === 'key' ? 'SSH 私钥' : '密码'}</td>
+          <td class="muted small">${st.openedAt ? new Date(st.openedAt).toLocaleTimeString() : '—'}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <button class="btn sm" data-act="termOpen" data-id="${esc(st.hostId)}">打开</button>
+            <button class="btn sm danger" data-act="termKill" data-id="${esc(st.hostId)}">断开</button>
+          </td></tr>`;
+      }).join('')}</tbody></table></div></div>`
+    : '<div class="card"><div class="empty"><div style="font-size:15px;font-weight:600;margin-bottom:6px">当前没有打开的终端</div>'
+      + '<div class="muted small" style="margin-bottom:14px">进入主机 → 命令行即可打开一个 SSH 终端；切换主机后会话会保持在这里。</div>'
+      + '<a class="btn" href="#/hosts">去主机列表</a></div></div>';
+  $('#view').innerHTML = body;
 }
 
 /* ============ 视图：任务 ============ */
@@ -3605,6 +3653,20 @@ document.addEventListener('click', async (e) => {
       case 'shellMax': return toggleShellMax();
       case 'termFont': return applyTermFont(parseInt(e.target.dataset.delta || '0', 10));
       case 'shellClear': { const t = S.curShell && S.curShell.term; if (t) { t.clear(); t.focus(); } return; }
+      case 'termOpen': { const id = e.target.dataset.id; go('#/hosts/' + id + '/shell'); return; }
+      case 'termKill': {
+        const id = e.target.dataset.id;
+        disconnectShell(id);
+        toast('终端已断开', 'ok');
+        if ((location.hash || '').indexOf('#/terminals') === 0) viewTerminals();
+        return;
+      }
+      case 'termKillAll': {
+        Object.keys(S.shells || {}).forEach((id) => disconnectShell(id));
+        toast('已断开全部终端', 'ok');
+        if ((location.hash || '').indexOf('#/terminals') === 0) viewTerminals();
+        return;
+      }
       case 'shellClose': {
         const st = S.curShell;
         if (!st) return;

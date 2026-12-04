@@ -26,6 +26,7 @@ var (
 
 // Target 描述一次连接目标。
 type Target struct {
+	ProxyURL   string
 	IP         string
 	Port       int
 	Username   string
@@ -135,7 +136,7 @@ func Dial(t Target) (*ssh.Client, string, error) {
 		return nil, fp, err
 	}
 	addr := net.JoinHostPort(t.IP, strconv.Itoa(portOf(t)))
-	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
+	conn, err := dialTarget(t, addr)
 	if err != nil {
 		return nil, fp, err
 	}
@@ -153,7 +154,7 @@ func Test(t Target) *TestResult {
 	addr := net.JoinHostPort(t.IP, strconv.Itoa(portOf(t)))
 
 	start := time.Now()
-	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
+	conn, err := dialTarget(t, addr)
 	res.Stages = append(res.Stages, Stage{Name: "tcp", MS: time.Since(start).Milliseconds(), Err: errText(err)})
 	if err != nil {
 		res.Error = fmt.Sprintf("无法连接 %s: %v", addr, err)
@@ -243,6 +244,7 @@ func ExecStream(c *ssh.Client, cmd string, w io.Writer) error {
 // TargetFromHost 根据主机记录与本地密钥构造连接参数；passphrase 仅用于本次连接。
 func TargetFromHost(ctx context.Context, st *store.Store, h *store.Host, passphrase string) (Target, error) {
 	t := Target{IP: h.IP, Port: h.Port, Username: h.Username, AuthType: h.AuthType, HostKeyFP: h.HostKeyFP, Passphrase: passphrase}
+	t.ProxyURL = ResolveProxy(st.GetSetting(ctx, "ssh_proxy", ""))
 	if h.AuthType == "key" {
 		k, err := st.GetKey(ctx, h.KeyID)
 		if err != nil {

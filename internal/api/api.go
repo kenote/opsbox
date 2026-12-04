@@ -511,6 +511,7 @@ func (s *Server) target(ctx context.Context, h *store.Host, passphrase string) (
 		IP: h.IP, Port: h.Port, Username: h.Username, AuthType: h.AuthType,
 		HostKeyFP: h.HostKeyFP, Passphrase: passphrase,
 	}
+	t.ProxyURL = sshx.ResolveProxy(s.Store.GetSetting(ctx, "ssh_proxy", ""))
 	if h.AuthType == "key" {
 		k, err := s.Store.GetKey(ctx, h.KeyID)
 		if err != nil {

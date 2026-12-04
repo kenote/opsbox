@@ -1578,6 +1578,9 @@ async function viewSettings() {
           <div class="small muted" style="margin-top:4px">申请 Let's Encrypt 证书时使用，需为可用邮箱。</div></div>
         <div class="full"><label>默认私钥扫描目录</label>
           <input id="sDirs" value="${esc(S.settings.scan_dirs || '')}" placeholder="留空默认 ~/.ssh；多个目录逗号分隔"></div>
+        <div class="full"><label>SSH 连接代理</label>
+          <input id="sProxy" value="${esc(S.settings.ssh_proxy || '')}" placeholder="留空直连；env 读环境变量；system 读系统代理；或 socks5://127.0.0.1:1080 / http://127.0.0.1:7890">
+          <div class="small muted" style="margin-top:4px">作用于所有 SSH 连接（测试、采集、部署、文件、隧道等）。无 scheme 时按 socks5 处理。</div></div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:18px"><button class="btn pri" data-act="saveSettings">保存</button></div>
     </div></div>
@@ -3434,7 +3437,7 @@ async function scanKeys() {
 }
 
 async function saveSettings() {
-  const body = { caddy_email: $('#sEmail').value.trim(), scan_dirs: $('#sDirs').value.trim() };
+  const body = { caddy_email: $('#sEmail').value.trim(), scan_dirs: $('#sDirs').value.trim(), ssh_proxy: $('#sProxy').value.trim() };
   try { await api('/settings', { method: 'PUT', body }); toast('已保存', 'ok'); route(); }
   catch (e) { toast(e.message, 'bad'); }
 }

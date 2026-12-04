@@ -1737,8 +1737,8 @@ async function addHostDialog(host) {
       <div><label>国家代码</label><input id="hCC" maxlength="2" value="${esc(h.countryCode || '')}" placeholder="HK（国旗用，可留空）"></div>
       <div class="full"><label>认证方式</label>
         <select id="hAuth">
-          <option value="key" ${h.authType === 'key' ? 'selected' : ''}>SSH 私钥</option>
-          <option value="password" ${h.authType === 'password' ? 'selected' : ''}>密码（加密保存）</option>
+          <option value="key" ${h.authType === 'key' ? 'selected' : ''}>密钥认证</option>
+          <option value="password" ${h.authType === 'password' ? 'selected' : ''}>密码认证</option>
         </select></div>
       <div class="full" id="keyRow"><label>选择私钥</label><select id="hKey">${keyOpts || '<option value="">（尚未扫描到私钥）</option>'}</select>
         <div class="small muted" style="margin-top:4px">没有合适的私钥？去「SSH 私钥」页扫描目录。</div></div>

@@ -26,7 +26,7 @@ jobs:
         run: |
           go build -trimpath -o bin/opsbox ./cmd/opsbox
           go build -trimpath -o bin/opsboxctl ./cmd/opsboxctl
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: js syntax

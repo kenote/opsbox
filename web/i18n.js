@@ -734,7 +734,7 @@
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
       'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
     [/^删除选中的 (\d+) 条规则？SSH 端口规则不在可删范围内。$/, (all, n) => `Delete ${n} selected rules? SSH port rules are excluded.`],
-    [/^删除第 (\d+) 条规则？只删这一条，v4/v6 需要分别删除。$/, (all, n) => `Delete rule #${n}? Only this one is removed; v4/v6 may need separate deletion.`],
+    [/^删除第 (\d+) 条规则？只删这一条，v4\/v6 需要分别删除。$/, (all, n) => `Delete rule #${n}? Only this one is removed; v4/v6 may need separate deletion.`],
     [/^检查于 (.+)$/, 'Checked at $1'],
     [/^(\d+) 台主机 ·$/, '$1 hosts ·'],
     [/^(\d+) 个应用$/, '$1 apps'],

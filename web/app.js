@@ -2520,7 +2520,7 @@ async function openFiles(hostId, mount) {
       const isDir = f.type === 'dir';
       return `<tr>
         <td>${isDir ? `<span class="file-name mono" data-file="enter" data-path="${esc(f.path)}">${esc(f.name)}/</span>`
-          : `<span class="file-name mono" data-file="openfile" data-path="${esc(f.path)}">${esc(f.name)}</span>`}${f.protected ? `<span class="shield" title="系统保护：禁止改名/删除/写入/改权限">${SHIELD_ICON}</span>` : ''}</td>
+          : (isTextFile(f.name) ? `<span class="file-name mono" data-file="openfile" data-path="${esc(f.path)}">${esc(f.name)}</span>` : `<span class="mono">${esc(f.name)}</span>`)}${f.protected ? `<span class="shield" title="系统保护：禁止改名/删除/写入/改权限">${SHIELD_ICON}</span>` : ''}</td>
         <td class="num small">${isDir ? '—' : fmtBytes(f.size)}</td>
         <td class="small muted mono">${esc(f.mode)}</td>
         <td class="small muted">${new Date(f.modTime * 1000).toLocaleString()}</td>

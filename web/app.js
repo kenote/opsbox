@@ -2025,17 +2025,20 @@ async function openDocker(hostId, mount) {
           </td></tr>`;
       }).join('');
       body.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
-          <span class="badge ok">运行中 ${st.running}</span>
-          <span class="small muted">容器 ${cs.length} 个 · 镜像 ${imgs.length} 个 · v${esc(st.version || '?')}</span>
-          <span class="small muted">数据目录 <code class="mono small">${esc(st.rootDir || '?')}</code></span>
-          <span class="small muted">镜像源 ${(st.mirrors || []).length}</span>
-          <span class="grow"></span>
-          <button class="btn sm" data-dk="pull" title="从镜像仓库拉取镜像">下载镜像</button>
-          <button class="btn sm" data-dk="migrate" title="把 Docker 数据目录迁移到数据盘等新位置">迁移数据目录</button>
-          <button class="btn sm" data-dk="mirror" title="设置 registry-mirrors 加速拉取镜像">设置镜像源</button>
-          <button class="btn sm" data-dk="restart" title="重启 Docker 守护进程">重启 Docker</button>
-          <button class="btn sm" data-dk="prune">清理悬空镜像</button>
+        <div class="dk-head">
+          <div class="dk-info">
+            <span class="badge ok">运行中 ${st.running}</span>
+            <span class="small muted">容器 ${cs.length} 个 · 镜像 ${imgs.length} 个 · v${esc(st.version || '?')}</span>
+            <span class="small muted">数据目录 <code class="mono small">${esc(st.rootDir || '?')}</code></span>
+            <span class="small muted">镜像源 ${(st.mirrors || []).length}</span>
+          </div>
+          <div class="dk-actions">
+            <button class="btn sm" data-dk="pull" title="从镜像仓库拉取镜像">下载镜像</button>
+            <button class="btn sm" data-dk="migrate" title="把 Docker 数据目录迁移到数据盘等新位置">迁移数据目录</button>
+            <button class="btn sm" data-dk="mirror" title="设置 registry-mirrors 加速拉取镜像">设置镜像源</button>
+            <button class="btn sm" data-dk="restart" title="重启 Docker 守护进程">重启 Docker</button>
+            <button class="btn sm" data-dk="prune">清理悬空镜像</button>
+          </div>
         </div>
         <div class="card" style="margin-bottom:14px"><div class="card-head"><h3>容器</h3><span class="hint">${cs.length}</span></div>
           ${cs.length ? `<div class="table-wrap"><table><thead><tr><th>名称</th><th>镜像</th><th>状态</th><th>端口</th><th class="r">操作</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="card-body muted small">没有容器</div>'}

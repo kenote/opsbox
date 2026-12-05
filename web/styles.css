@@ -502,3 +502,8 @@ label.checkbox input { width: auto; margin: 0; }
 .shell-card.shell-full .shell-quick { flex: none; max-height: 26%; overflow: auto; padding-top: 2px; }
 .shell-term .xterm { height: 100%; }
 .shell-term .xterm-viewport { background: #0b1220 !important; }
+
+/* 容器概览：信息一行、操作按钮单独一行，避免英文按钮换行错位 */
+.dk-head { margin-bottom: 14px; }
+.dk-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.dk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

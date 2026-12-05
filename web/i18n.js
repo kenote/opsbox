@@ -625,7 +625,7 @@
     [/^隧道已建立：(.+)$/, 'Tunnel established: $1'],
     [/^已清除 (\d+) 条记录$/, 'Cleared $1 record(s)'],
     [/^扫描完成：(\d+) 把私钥$/, 'Scan complete: $1 key(s)'],
-    [/^对 (.+) 执行 (.+)？当前大小 (.+)。请先在云控制台扩大云盘。$/, (all, dev, how, size) => `Run "${how.trim()}" on ${dev}? Current size is ${size}. Expand the cloud disk in your provider console first.`],
+    [/^对 (.+) 执行 (.+)？当前大小 (.+)。请先在云控制台扩大云盘。$/, (all, dev, how, size) => `Run "${how.trim().replace(/文件系统扩容/g, 'filesystem resize')}" on ${dev}? Current size is ${size}. Expand the cloud disk in your provider console first.`],
     [/^(\d+) 天 (\d+) 小时$/, '$1d $2h'],
     [/^(\d+) 小时$/, '$1h'],
     [/^(\d+) 分钟$/, '$1m'],

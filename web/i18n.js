@@ -360,6 +360,14 @@
     '已断开全部终端': 'All terminals disconnected',
     '卸载接口还没接，先在 VPS 上执行 docker compose down --remove-orphans': 'Uninstall API is not wired yet; run docker compose down --remove-orphans on the VPS',
     '容器日志请用「容器管理」里的日志按钮查看': 'Use the Logs button under Containers to view container logs',
+    "查看 / 编辑": "View / edit",
+    "修改权限": "Permissions",
+    "访问日志": "Access log",
+    "设置时区": "Set timezone",
+    "设置主机名": "Set hostname",
+    "容器日志": "Container logs",
+    "文件": "Files",
+    "站点": "Sites",
     "· 认证 密码 ·": "· Auth password ·",
     "· 认证 SSH 私钥 ·": "· Auth key ·",
     "重启主机": "Reboot host",
@@ -592,6 +600,11 @@
           break;
         }
       }
+    }
+    if (!out && m[2].indexOf(' · ') > 0) {
+      const i = m[2].indexOf(' · ');
+      const head = m[2].slice(0, i);
+      if (EN[head]) out = EN[head] + m[2].slice(i);
     }
     if (out && out !== m[2]) node.nodeValue = m[1] + out + m[3];
   }

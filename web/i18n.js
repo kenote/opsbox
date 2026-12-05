@@ -482,6 +482,8 @@
     "镜像": "image",
     "宿主机 caddy": "Host caddy",
     "域名需已解析到这台 VPS，且 80/443 已放行，Caddy 会自动申请证书；也可用 IP:端口（如 203.0.113.10:8080）走明文 HTTP，端口会自动开在 Caddy 容器上，记得在防火墙/云安全组放行。静态站点：zip 会解压到内容目录，index.html 放在根目录即可访问。": "The domain must already point to this VPS and ports 80/443 must be open—Caddy will obtain a certificate automatically. You can also use IP:port (e.g. 203.0.113.10:8080) over plain HTTP; the port is published on the Caddy container automatically, so remember to open it in the firewall / cloud security group. Static sites: the zip is extracted into the content directory; put index.html at the root to serve it.",
+    "选择文件": "Choose file",
+    "未选择任何文件": "No file chosen",
     "反代": "Proxy",
     "可浏览目录": "Directory listing",
     "压缩": "Compress",

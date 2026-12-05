@@ -507,3 +507,4 @@ label.checkbox input { width: auto; margin: 0; }
 .dk-head { margin-bottom: 14px; }
 .dk-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .dk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.file-pick { display:inline-flex; align-items:center; gap:8px; margin-top:4px; }

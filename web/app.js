@@ -3180,7 +3180,13 @@ async function openSites(hostId, mount) {
       </div>
       <div class="grid2" id="sStaticWrap" style="margin-top:10px;display:none">
         <div><label>内容目录</label><input id="sRoot" placeholder="默认 /opt/opsbox/static/域名"></div>
-        <div><label>上传 zip（可选）</label><input type="file" id="sZip" accept=".zip,application/zip"></div>
+        <div><label>上传 zip（可选）</label>
+          <span class="file-pick">
+            <button type="button" class="btn sm" onclick="document.getElementById('sZip').click()">选择文件</button>
+            <span class="small muted" id="sZipName">未选择任何文件</span>
+            <input type="file" id="sZip" accept=".zip,application/zip" hidden onchange="var n=document.getElementById('sZipName'); n.textContent = this.files && this.files[0] ? this.files[0].name : '未选择任何文件';">
+          </span>
+        </div>
         <div style="grid-column:1/-1;margin-top:2px"><label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer">
           <input type="checkbox" id="sBrowse" style="width:auto;margin:0"> 允许浏览目录（没有 index.html 时显示文件列表）</label></div>
       </div>

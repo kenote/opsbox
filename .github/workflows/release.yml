@@ -83,7 +83,7 @@ jobs:
           echo "body<<OPSBOX_NOTES_EOF" >> "$GITHUB_OUTPUT"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           echo "OPSBOX_NOTES_EOF" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

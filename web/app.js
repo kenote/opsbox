@@ -433,7 +433,7 @@ async function viewHost(id, tab) {
   $('#view').innerHTML = `
     <div class="page-head">
       <div><h1 class="page-title">${esc(host.alias)}</h1>
-        <div class="page-sub"><span class="mono copy" data-copy="${esc(host.ip)}" title="点击复制">${esc(host.ip)}</span>${host.region ? ' · ' + (host.countryCode ? flagEmoji(host.countryCode) + ' ' : '') + esc(host.region) : ''} · 认证 ${host.authType === 'key' ? 'SSH 私钥' : '密码'} · <span class="mono">${esc(host.username)}</span>${host.port === 22 ? '' : ' · 端口 ' + host.port}</div></div>
+        <div class="page-sub"><span class="mono copy" data-copy="${esc(host.ip)}" title="点击复制">${esc(host.ip)}</span>${host.region ? ' · ' + (host.countryCode ? flagEmoji(host.countryCode) + ' ' : '') + esc(host.region) : ''}<span class="auth-sub"> · 认证 ${host.authType === 'key' ? 'SSH 私钥' : '密码'} · </span><span class="mono">${esc(host.username)}</span>${host.port === 22 ? '' : ' · 端口 ' + host.port}</div></div>
     </div>
     <div class="host-layout">
       <aside class="host-nav">

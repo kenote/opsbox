@@ -787,6 +787,7 @@
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
       'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
     [/^删除(.+?) ([0-9a-zA-Z]{6,})？此操作不可恢复。$/, (all, label, id) => `Delete ${({容器:'container',镜像:'image'}[label] || label)} ${id}? This cannot be undone.`],
+    [/^(密码|密钥)认证 · 交互式 SSH 终端$/, (all, m) => `${m === '密码' ? 'Password' : 'Key'} auth · Interactive SSH terminal`],
     [/^压缩 · (.+)$/, (all, rest) => `Compress · ${rest}`],
     [/^来源：(.+)$/, (all, list) => `Sources: ${list}`],
     [/^· 站点文件 (.+)$/, (all, p) => `· Site files ${p}`],

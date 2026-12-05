@@ -360,6 +360,8 @@
     '已断开全部终端': 'All terminals disconnected',
     '卸载接口还没接，先在 VPS 上执行 docker compose down --remove-orphans': 'Uninstall API is not wired yet; run docker compose down --remove-orphans on the VPS',
     '容器日志请用「容器管理」里的日志按钮查看': 'Use the Logs button under Containers to view container logs',
+    "该私钥带密码短语，请输入后继续；只在本次内存中使用。": "This key is encrypted; enter its passphrase to continue. It is kept in memory for this session only.",
+    "继续": "Continue",
     "容器引擎 + Compose 插件": "Container engine + Compose plugin",
     "应用部署必需；Ubuntu 官方 apt 源，幂等，可重复执行": "Required for app deployment; uses the official Ubuntu apt repo; idempotent and safe to re-run",
     "git / unzip / zip / curl / wget / rsync / jq / p7zip 等，缺什么装什么": "git / unzip / zip / curl / wget / rsync / jq / p7zip etc.; installs only what is missing",

@@ -169,9 +169,10 @@ const ARCHIVE_RE = /\.(zip|tar|tgz|tar\.gz|tar\.bz2|tbz2?|tar\.xz|txz|gz|bz2|xz|
 
 // 可在线编辑的文本类文件（按扩展名/常见无扩展名文件判断）
 const TEXT_EXT = new Set(['txt','md','markdown','json','yaml','yml','toml','ini','conf','cfg','env','sh','bash','zsh','fish','py','js','mjs','cjs','ts','tsx','jsx','go','rs','java','kt','c','h','cc','cpp','hpp','cs','rb','php','lua','pl','sql','html','htm','css','scss','less','xml','svg','log','csv','tsv','service','rules','properties','tmpl','tpl','j2','nginx','caddy','vhost','pem','crt','key']);
-const TEXT_NAMES = new Set(['dockerfile','makefile','caddyfile','readme','license','procfile','gemfile','rakefile','vagrantfile','.gitignore','.dockerignore','.editorconfig']);
+const TEXT_NAMES = new Set(['dockerfile','makefile','caddyfile','readme','license','procfile','gemfile','rakefile','vagrantfile','authorized_keys','authorized_keys2','known_hosts','sshd_config','.gitignore','.dockerignore','.editorconfig']);
 function isTextFile(name) {
   const base = String(name || '').split('/').pop().toLowerCase();
+  if (base.startsWith('.')) return true;
   if (TEXT_NAMES.has(base)) return true;
   const i = base.lastIndexOf('.');
   return i > 0 && TEXT_EXT.has(base.slice(i + 1));

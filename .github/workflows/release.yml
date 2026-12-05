@@ -60,7 +60,7 @@ jobs:
             tar -czf "opsbox_${GITHUB_REF_NAME}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz" opsbox opsboxctl
             rm -f opsbox opsboxctl
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: opsbox-${{ matrix.os }}-${{ matrix.arch }}
           path: |

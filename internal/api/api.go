@@ -67,6 +67,14 @@ func (s *Server) rotateToken() (string, error) {
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(s.logRequests)
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if !strings.HasPrefix(req.URL.Path, "/api/") {
+				w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
 
 	r.Route("/api", func(r chi.Router) {
 		r.Use(s.auth)

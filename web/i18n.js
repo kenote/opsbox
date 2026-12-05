@@ -476,6 +476,10 @@
     "镜像地址（一行一个，留空清除）": "Registry mirror URLs (one per line; empty clears them)",
     "每行一个 https:// 地址；保存后会重启 Docker，容器会短暂中断。": "One https:// URL per line; saving restarts Docker and briefly interrupts containers.",
     "保存并重启": "Save and restart",
+    "删除镜像": "Delete image",
+    "删除容器": "Delete container",
+    "容器": "container",
+    "镜像": "image",
     "启动": "Start",
     "停止": "Stop",
     "重启": "Restart",
@@ -771,6 +775,7 @@
   const PATTERNS = [
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
       'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
+    [/^删除(.+?) ([0-9a-zA-Z]{6,})？此操作不可恢复。$/, (all, label, id) => `Delete ${({容器:'container',镜像:'image'}[label] || label)} ${id}? This cannot be undone.`],
     [/^删除选中的 (\d+) 条规则？SSH 端口规则不在可删范围内。$/, (all, n) => `Delete ${n} selected rules? SSH port rules are excluded.`],
     [/^删除第 (\d+) 条规则？只删这一条，v4\/v6 需要分别删除。$/, (all, n) => `Delete rule #${n}? Only this one is removed; v4/v6 may need separate deletion.`],
     [/^检查于 (.+)$/, 'Checked at $1'],

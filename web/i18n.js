@@ -360,6 +360,7 @@
     '已断开全部终端': 'All terminals disconnected',
     '卸载接口还没接，先在 VPS 上执行 docker compose down --remove-orphans': 'Uninstall API is not wired yet; run docker compose down --remove-orphans on the VPS',
     '容器日志请用「容器管理」里的日志按钮查看': 'Use the Logs button under Containers to view container logs',
+    "优先级": "Priority",
     "已启用": "Enabled",
     "未启用": "Not enabled",
     "已停用": "Disabled",

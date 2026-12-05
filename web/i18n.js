@@ -664,6 +664,8 @@
     [/^隧道已建立：(.+)$/, 'Tunnel established: $1'],
     [/^已清除 (\d+) 条记录$/, 'Cleared $1 record(s)'],
     [/^扫描完成：(\d+) 把私钥$/, 'Scan complete: $1 key(s)'],
+    [/^删除 (.+)（含目录内所有内容）？$/, (all, p) => `Delete ${p} (including all contents)?`],
+    [/^删除 (.+)？$/, (all, p) => `Delete ${p}?`],
     [/^当前：(.+)（(.+)）$/, (all, mode, perm) => `Current: ${mode.trim()} (${perm.trim()})`],
     [/^源：(.+)$/, (all, p) => `Source: ${p}`],
     [/^关闭并删除 (.+)？删除后可用内存会减少，请确认当前内存充足。$/, (all, name) => `Disable and delete ${name}? Available memory will decrease—make sure the host has enough RAM.`],

@@ -166,6 +166,16 @@ async function api(path, opts = {}) {
 
 /* 安全盾图标（系统保护标记） */
 const ARCHIVE_RE = /\.(zip|tar|tgz|tar\.gz|tar\.bz2|tbz2?|tar\.xz|txz|gz|bz2|xz|7z|rar)$/i;
+
+// 可在线编辑的文本类文件（按扩展名/常见无扩展名文件判断）
+const TEXT_EXT = new Set(['txt','md','markdown','json','yaml','yml','toml','ini','conf','cfg','env','sh','bash','zsh','fish','py','js','mjs','cjs','ts','tsx','jsx','go','rs','java','kt','c','h','cc','cpp','hpp','cs','rb','php','lua','pl','sql','html','htm','css','scss','less','xml','svg','log','csv','tsv','service','rules','properties','tmpl','tpl','j2','nginx','caddy','vhost','pem','crt','key']);
+const TEXT_NAMES = new Set(['dockerfile','makefile','caddyfile','readme','license','procfile','gemfile','rakefile','vagrantfile','.gitignore','.dockerignore','.editorconfig']);
+function isTextFile(name) {
+  const base = String(name || '').split('/').pop().toLowerCase();
+  if (TEXT_NAMES.has(base)) return true;
+  const i = base.lastIndexOf('.');
+  return i > 0 && TEXT_EXT.has(base.slice(i + 1));
+}
 const SHIELD_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5.2c0 4.5-3 7.4-7 8.8-4-1.4-7-4.3-7-8.8V6l7-3z"/><path d="M9.4 12.1l1.9 1.9 3.4-3.9"/></svg>`;
 
 /* ============ 模态框 ============ */
@@ -2758,6 +2768,7 @@ async function openFiles(hostId, mount) {
   };
 
   const openTextEditor = async (p) => {
+    if (!isTextFile(p)) { toast('该文件类型不支持在线编辑', 'bad'); return; }
     let d;
     try {
       d = await api(`/hosts/${host.id}/files/read?path=${encodeURIComponent(p)}&passphrase=${encodeURIComponent(pp)}`);
@@ -2838,7 +2849,7 @@ async function openFiles(hostId, mount) {
     closeRowMenu();
     const items = entry.type === 'dir'
       ? [['打包下载', 'archive'], ['权限', 'chmod'], ['改名', 'rename'], ['移动', 'move'], ['复制', 'copy'], ['删除', 'del', true]]
-      : [['下载', 'download'], ['编辑', 'editor'], ['权限', 'chmod'], ['改名', 'rename'], ['移动', 'move'], ['复制', 'copy'], ['删除', 'del', true]];
+      : [['下载', 'download'], ...(isTextFile(entry.name) ? [['编辑', 'editor']] : []), ['权限', 'chmod'], ['改名', 'rename'], ['移动', 'move'], ['复制', 'copy'], ['删除', 'del', true]];
     if (entry.type !== 'dir' && ARCHIVE_RE.test(entry.name)) items.splice(1, 0, ['解压到目录', 'extract']);
     menuEl = document.createElement('div');
     menuEl.className = 'menu-pop';

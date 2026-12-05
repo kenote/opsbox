@@ -517,6 +517,7 @@
     "opsbox-caddy 容器存在但已停止，站点与证书续期会中断": "The opsbox-caddy container exists but is stopped; sites and certificate renewal will break",
     "无法连接 Docker daemon，容器与 Caddy 都会不可用": "Cannot connect to the Docker daemon; containers and Caddy will be unavailable",
     "清理日志与悬空镜像 / 构建缓存（不删运行中的容器与数据）": "Clean logs, dangling images and build cache (running containers and data are kept)",
+    "该文件类型不支持在线编辑": "This file type cannot be edited online",
     "恢复": "Restore",
     "备份": "Backup",
     "创建备份": "Create backup",

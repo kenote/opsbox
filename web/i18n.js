@@ -472,6 +472,7 @@
     "例如 app-net": "e.g. app-net",
     "例如 db-data": "e.g. db-data",
     "例如 nginx:latest、gitea/gitea:1.22.3；会走当前配置的镜像源。": "e.g. nginx:latest, gitea/gitea:1.22.3; uses the configured mirror.",
+    "删除所有未使用的悬空镜像？": "Delete all unused dangling images?",
     "镜像地址（一行一个，留空清除）": "Registry mirror URLs (one per line; empty clears them)",
     "每行一个 https:// 地址；保存后会重启 Docker，容器会短暂中断。": "One https:// URL per line; saving restarts Docker and briefly interrupts containers.",
     "保存并重启": "Save and restart",
@@ -732,6 +733,8 @@
   const PATTERNS = [
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
       'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
+    [/^删除选中的 (\d+) 条规则？SSH 端口规则不在可删范围内。$/, (all, n) => `Delete ${n} selected rules? SSH port rules are excluded.`],
+    [/^删除第 (\d+) 条规则？只删这一条，v4/v6 需要分别删除。$/, (all, n) => `Delete rule #${n}? Only this one is removed; v4/v6 may need separate deletion.`],
     [/^检查于 (.+)$/, 'Checked at $1'],
     [/^(\d+) 台主机 ·$/, '$1 hosts ·'],
     [/^(\d+) 个应用$/, '$1 apps'],

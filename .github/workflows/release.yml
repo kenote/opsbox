@@ -73,6 +73,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: read release notes from tag
+        id: notes
+        run: |
+          git fetch --tags --force
+          echo "body<<OPSBOX_NOTES_EOF" >> "$GITHUB_OUTPUT"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          echo "OPSBOX_NOTES_EOF" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -83,8 +93,8 @@ jobs:
           sha256sum *.tar.gz *.zip > checksums.txt
       - uses: softprops/action-gh-release@v2
         with:
+          body: ${{ steps.notes.outputs.body }}
           files: |
             dist/*.tar.gz
             dist/*.zip
             dist/checksums.txt
-          generate_release_notes: true

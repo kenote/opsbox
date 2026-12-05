@@ -25,7 +25,7 @@ import (
 	"github.com/kenote/opsbox/web"
 )
 
-var version = "0.3.2"
+var version = "0.3.3"
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:0", "监听地址，默认随机端口")

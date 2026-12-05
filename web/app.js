@@ -2401,7 +2401,8 @@ async function openDisks(hostId, mount) {
           return;
         }
         const how = dev.type === 'lvm' ? 'lvextend + 文件系统扩容' : 'growpart + 文件系统扩容';
-        if (!await confirmModal('扩容磁盘', `对 ${devPath} 执行 ${how}？当前大小 ${fmtBytes(dev.size)}。请先在云控制台扩大云盘。`, '开始扩容', true)) return;
+        const confirmMsg = `对 ${devPath} 执行 ${how}？当前大小 ${fmtBytes(dev.size)}。请先在云控制台扩大云盘。`;
+        if (!await confirmModal('扩容磁盘', confirmMsg, '开始扩容', true)) return;
         const r = await api(`/hosts/${host.id}/disks/expand`, { method: 'POST', body: { passphrase: pp, device: devPath } });
         showOutput('扩容完成', r.output);
         loadHostInfo(host.id, false, true, pp);

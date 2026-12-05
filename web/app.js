@@ -898,7 +898,7 @@ async function viewHostBackup(host, main) {
     } else if (rs) {
       const pass = await pp();
       if (pass === null) return;
-      const ok = await confirmModal('恢复备份', `将把 <b>${esc(rs.dataset.bkRestore)}</b> 的文件解包到 /opt/opsbox，并恢复数据卷与重启应用容器。<br><br>这会覆盖当前应用配置与站点文件，建议先创建一份新备份。`, '确认恢复', true);
+      const ok = await confirmModal('恢复备份', `将把 ${esc(rs.dataset.bkRestore)} 的文件解包到 /opt/opsbox，并恢复数据卷与重启应用容器。<br><br>这会覆盖当前应用配置与站点文件，建议先创建一份新备份。`, '确认恢复', true);
       if (!ok) return;
       try {
         const r = await api(`/hosts/${host.id}/backup/restore`, { method: 'POST', body: { name: rs.dataset.bkRestore, passphrase: pass, volumes: true, restart: true } });

@@ -3,7 +3,7 @@ module github.com/kenote/opsbox
 go 1.26.0
 
 require (
-	github.com/go-chi/chi/v5 v5.2.1
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/pkg/sftp v1.13.7

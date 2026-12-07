@@ -2701,6 +2701,10 @@ async function openFiles(hostId, mount) {
   const treeOpen = new Set();
   let defaultPath = '';
   let autoExpanded = false;
+  let rsyncCaps = false;
+  api(`/hosts/${host.id}/transfer-caps?passphrase=${encodeURIComponent(pp)}`)
+    .then((c) => { rsyncCaps = !!c.canRsync; })
+    .catch(() => {});
 
   const loadTreeDir = async (p) => {
     const r = await api(`/hosts/${host.id}/files/list`, { method: 'POST', body: { path: p, passphrase: pp } });
@@ -2791,6 +2795,7 @@ async function openFiles(hostId, mount) {
       <div class="file-progress-list" id="fProgList" hidden></div>
       <input type="file" id="fInput" multiple hidden>
       <input type="file" id="fDirInput" webkitdirectory multiple hidden>
+      <input type="file" id="fRsyncInput" hidden>
       <div class="table-wrap"><table><thead><tr><th>名称</th><th class="num">大小</th><th>权限</th><th>修改时间</th><th class="r"></th></tr></thead><tbody>
         ${rows || '<tr><td colspan="5" class="muted small">空目录</td></tr>'}
       </tbody></table></div>
@@ -3321,15 +3326,34 @@ async function openFiles(hostId, mount) {
     }
     const um = e.target.closest('[data-upmenu]');
     if (um) {
-      openSimpleMenu(um, [
+      const upItems = [
         ['上传文件', () => handleFileAction({ dataset: { file: 'upload' } })],
         ['上传文件夹', () => handleFileAction({ dataset: { file: 'uploaddir' } })],
-      ]);
+      ];
+      if (rsyncCaps) upItems.push(['用 rsync 上传（大文件/断点续传）', () => mask.querySelector('#fRsyncInput').click()]);
+      openSimpleMenu(um, upItems);
       return;
     }
     const el = e.target.closest('[data-file]');
     if (el) handleFileAction(el);
   });
+
+  const rsyncInp = mask.querySelector('#fRsyncInput');
+  if (rsyncInp) rsyncInp.onchange = async () => {
+    const f = rsyncInp.files[0];
+    rsyncInp.value = '';
+    if (!f) return;
+    const nameB64 = btoa(unescape(encodeURIComponent(f.name)));
+    toast(`正在把 ${f.name}（${fmtBytes(f.size)}）发送到控制端…`);
+    try {
+      const res = await fetch(`/api/hosts/${host.id}/rsync-upload?dir=${encodeURIComponent(cur)}&passphrase=${encodeURIComponent(pp)}`, {
+        method: 'POST', headers: { 'X-OpsBox-Token': S.token, 'X-File-Name': nameB64 }, body: f,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      openTaskTerminal(data.taskId, `rsync 上传 ${f.name}`, () => paint(curRaw, cur));
+    } catch (e) { toast('rsync 上传失败：' + e.message, 'bad'); }
+  };
 
   try { defaultPath = (await api(`/hosts/${host.id}/files/default`)).path || ''; } catch (e) { defaultPath = ''; }
   if (defaultPath) {

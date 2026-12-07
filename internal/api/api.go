@@ -102,6 +102,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/doctor/fix", s.hostDoctorFix)
 		r.Post("/hosts/{id}/region", s.resolveHostRegion)
 		r.Post("/hosts/{id}/exec", s.hostExec)
+		r.Get("/hosts/{id}/transfer-caps", s.transferCaps)
+		r.Post("/hosts/{id}/rsync-upload", s.rsyncUpload)
 
 		r.Post("/hosts/{id}/cron", s.hostCron)
 		r.Post("/hosts/{id}/cron/add", s.cronAdd)

@@ -280,6 +280,7 @@
     '新建文件': 'New file',
     '新建文件夹': 'New folder',
     '上传文件': 'Upload file',
+    '用 rsync 上传（大文件/断点续传）': 'Upload with rsync (big files / resume)',
     '上传文件夹': 'Upload folder',
     '下载': 'Download',
     '改名': 'Rename',

@@ -61,7 +61,7 @@ func portOf(t Target) int {
 	return t.Port
 }
 
-func buildConfig(t Target, fpSink *string) (*ssh.ClientConfig, error) {
+func buildConfig(t Target, fpSink *string, keySink *ssh.PublicKey) (*ssh.ClientConfig, error) {
 	var auths []ssh.AuthMethod
 	if t.AuthType == "password" {
 		if t.Password == "" {
@@ -78,7 +78,7 @@ func buildConfig(t Target, fpSink *string) (*ssh.ClientConfig, error) {
 	cfg := &ssh.ClientConfig{
 		User:            t.Username,
 		Auth:            auths,
-		HostKeyCallback: hostKeyCallback(t, fpSink),
+		HostKeyCallback: hostKeyCallback(t, fpSink, keySink),
 		Timeout:         10 * time.Second,
 	}
 	if cfg.User == "" {
@@ -87,11 +87,14 @@ func buildConfig(t Target, fpSink *string) (*ssh.ClientConfig, error) {
 	return cfg, nil
 }
 
-func hostKeyCallback(t Target, fpSink *string) ssh.HostKeyCallback {
+func hostKeyCallback(t Target, fpSink *string, keySink *ssh.PublicKey) ssh.HostKeyCallback {
 	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		fp := ssh.FingerprintSHA256(key)
 		if fpSink != nil {
 			*fpSink = fp
+		}
+		if keySink != nil {
+			*keySink = key
 		}
 		if t.HostKeyFP != "" && t.HostKeyFP != fp {
 			return fmt.Errorf("主机密钥指纹不匹配：记录为 %s，实际为 %s（可能被中间人劫持；确认无误后可在主机详情中重置指纹）", t.HostKeyFP, fp)
@@ -131,7 +134,7 @@ func loadSigner(keyPath, passphrase string) (ssh.Signer, error) {
 // Dial 建立到目标的 SSH 连接，调用方负责 Close。
 func Dial(t Target) (*ssh.Client, string, error) {
 	var fp string
-	cfg, err := buildConfig(t, &fp)
+	cfg, err := buildConfig(t, &fp, nil)
 	if err != nil {
 		return nil, fp, err
 	}
@@ -146,6 +149,32 @@ func Dial(t Target) (*ssh.Client, string, error) {
 		return nil, fp, err
 	}
 	return ssh.NewClient(cc, chans, reqs), fp, nil
+}
+
+// DialKeyLine 连接目标并返回 known_hosts 行，供 rsync 等外部 ssh 复用同一指纹。
+func DialKeyLine(t Target) (*ssh.Client, string, error) {
+	var fp string
+	var key ssh.PublicKey
+	cfg, err := buildConfig(t, &fp, &key)
+	if err != nil {
+		return nil, "", err
+	}
+	addr := net.JoinHostPort(t.IP, strconv.Itoa(portOf(t)))
+	conn, err := dialTarget(t, addr)
+	if err != nil {
+		return nil, "", err
+	}
+	cc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	if err != nil {
+		conn.Close()
+		return nil, "", err
+	}
+	h := t.IP
+	if portOf(t) != 22 {
+		h = "[" + t.IP + "]:" + strconv.Itoa(portOf(t))
+	}
+	line := h + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	return ssh.NewClient(cc, chans, reqs), line, nil
 }
 
 // Test 逐段连接并执行 echo，返回分段耗时，便于定位是网络、认证还是命令层的问题。
@@ -163,7 +192,7 @@ func Test(t Target) *TestResult {
 	defer conn.Close()
 
 	var fp string
-	cfg, err := buildConfig(t, &fp)
+	cfg, err := buildConfig(t, &fp, nil)
 	res.HostKeyFP = fp
 	if err != nil {
 		res.Error = err.Error()

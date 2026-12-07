@@ -193,6 +193,26 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteDeployment 只删本地记录，服务器上的容器/数据保持不动。
+func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var body struct {
+		Port *int `json:"port"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if body.Port == nil || *body.Port < 1 || *body.Port > 65535 {
+		writeErr(w, http.StatusBadRequest, "端口需在 1–65535 之间")
+		return
+	}
+	if err := s.Store.UpdateDeploymentPort(r.Context(), id, *body.Port); err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	dep, err := s.Store.GetDeployment(r.Context(), id)

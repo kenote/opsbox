@@ -609,6 +609,11 @@ func (s *Store) ListDeployments(ctx context.Context, hostID string) ([]Deploymen
 	return out, rows.Err()
 }
 
+func (s *Store) UpdateDeploymentPort(ctx context.Context, id string, port int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET port = ?, updated_at = ? WHERE id = ?`, port, now(), id)
+	return err
+}
+
 func (s *Store) UpdateDeployment(ctx context.Context, d *Deployment) error {
 	d.UpdatedAt = now()
 	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, domain=?, port=?, dir=?, last_error=?, params_enc=?, updated_at=? WHERE id=?`,

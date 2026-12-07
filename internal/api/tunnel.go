@@ -54,6 +54,10 @@ func (s *Server) openTunnel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "部署记录不存在")
 		return
 	}
+	if dep.Port <= 0 {
+		writeErr(w, http.StatusBadRequest, "该应用还没有设置访问端口，请先在应用详情里设置")
+		return
+	}
 	var body struct {
 		Passphrase string `json:"passphrase"`
 	}

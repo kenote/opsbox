@@ -1618,7 +1618,9 @@ async function viewAppDetail(id) {
   const canOpen = !data.package || data.package.openApp !== false;
   const openBtn = !canOpen ? '' : d.domain
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
-    : `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`;
+    : (d.port > 0
+      ? `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`
+      : `<button class="btn" data-act="setDepPort" data-id="${d.id}">设置访问端口</button>`);
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(d.pkgTitle)}</h1>
       <div class="page-sub">${adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
@@ -3922,6 +3924,18 @@ function deployPkg(pkg) {
   go(`#/deploy/${pkg}${host ? '?host=' + host : ''}`);
 }
 
+async function setDeploymentPort(depId) {
+  const v = await askModal('设置访问端口', 'SSH 隧道会转发到主机 127.0.0.1 的这个端口（host 网络容器填服务实际监听端口）。', '如 9119');
+  if (v === null) return;
+  const port = parseInt(v.trim(), 10);
+  if (!port || port < 1 || port > 65535) return toast('端口需在 1–65535 之间', 'err');
+  try {
+    await api('/deployments/' + depId, { method: 'PATCH', body: JSON.stringify({ port }) });
+    toast('已设置端口 ' + port);
+    viewAppDetail(depId);
+  } catch (e) { toast('设置失败：' + e.message, 'err'); }
+}
+
 async function openTunnelApp(depId) {
   const data = await api('/deployments/' + depId);
   const d = data.deployment;
@@ -4211,6 +4225,7 @@ document.addEventListener('click', async (e) => {
       case 'installTools': return installTools(id);
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);
+      case 'setDepPort': return setDeploymentPort(id);
       case 'depTasks': return go('#/tasks');
       case 'containerLogs': return containerLogs(el.dataset.pkg);
       case 'editKey': return editKey(id);

@@ -195,6 +195,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/deployments/{id}", s.getDeployment)
 		r.Delete("/deployments/{id}", s.deleteDeployment)
 		r.Post("/deployments/{id}/restart", s.restartDeployment)
+		r.Patch("/deployments/{id}", s.updateDeployment)
 		r.Post("/deployments/{id}/tunnel", s.openTunnel)
 		r.Post("/deployments/{id}/tunnel/close", s.closeTunnel)
 		r.Get("/deployments/{id}/ftp/users", s.ftpUsers)

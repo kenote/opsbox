@@ -140,6 +140,12 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate group_name: %w", err)
 	}
+	if err := ensureColumn(db, "deployment", "kind", "TEXT NOT NULL DEFAULT 'native'"); err != nil {
+		return nil, err
+	}
+	if err := ensureColumn(db, "deployment", "meta", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return nil, err
+	}
 	if err := migrateHostUnique(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate host unique: %w", err)
@@ -156,6 +162,32 @@ func Open(path string) (*Store, error) {
 
 // migrateHostUnique 把旧版 host 表的「ip 全局唯一」改成「(ip, port) 唯一」，
 // 这样同一台机器的 SSH / FTP 可以各建一条记录。
+// ensureColumn 在缺列时补列，用于轻量迁移。
+func ensureColumn(db *sql.DB, table, column, decl string) error {
+	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + decl)
+	return err
+}
+
 func migrateHostUnique(db *sql.DB) error {
 	var uv int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
@@ -523,6 +555,8 @@ type Deployment struct {
 	Dir       string `json:"dir"`
 	Status    string `json:"status"`
 	ParamsEnc []byte `json:"-"`
+	Kind      string `json:"kind"`
+	Meta      string `json:"-"`
 	CreatedAt int64  `json:"createdAt"`
 	UpdatedAt int64  `json:"updatedAt"`
 	LastError string `json:"lastError,omitempty"`
@@ -532,16 +566,19 @@ func (s *Store) CreateDeployment(ctx context.Context, d *Deployment) error {
 	d.ID = newID()
 	d.CreatedAt = now()
 	d.UpdatedAt = d.CreatedAt
-	_, err := s.db.ExecContext(ctx, `INSERT INTO deployment (id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, created_at, updated_at, last_error)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		d.ID, d.HostID, d.Pkg, d.PkgTitle, d.Version, d.Domain, d.Port, d.Dir, d.Status, d.ParamsEnc, d.CreatedAt, d.UpdatedAt, d.LastError)
+	if d.Kind == "" {
+		d.Kind = "native"
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO deployment (id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, kind, meta, created_at, updated_at, last_error)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		d.ID, d.HostID, d.Pkg, d.PkgTitle, d.Version, d.Domain, d.Port, d.Dir, d.Status, d.ParamsEnc, d.Kind, d.Meta, d.CreatedAt, d.UpdatedAt, d.LastError)
 	return err
 }
 
 func (s *Store) GetDeployment(ctx context.Context, id string) (*Deployment, error) {
 	var d Deployment
-	err := s.db.QueryRowContext(ctx, `SELECT id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, created_at, updated_at, last_error FROM deployment WHERE id = ?`, id).
-		Scan(&d.ID, &d.HostID, &d.Pkg, &d.PkgTitle, &d.Version, &d.Domain, &d.Port, &d.Dir, &d.Status, &d.ParamsEnc, &d.CreatedAt, &d.UpdatedAt, &d.LastError)
+	err := s.db.QueryRowContext(ctx, `SELECT id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, kind, meta, created_at, updated_at, last_error FROM deployment WHERE id = ?`, id).
+		Scan(&d.ID, &d.HostID, &d.Pkg, &d.PkgTitle, &d.Version, &d.Domain, &d.Port, &d.Dir, &d.Status, &d.ParamsEnc, &d.Kind, &d.Meta, &d.CreatedAt, &d.UpdatedAt, &d.LastError)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -549,7 +586,7 @@ func (s *Store) GetDeployment(ctx context.Context, id string) (*Deployment, erro
 }
 
 func (s *Store) ListDeployments(ctx context.Context, hostID string) ([]Deployment, error) {
-	q := `SELECT id, host_id, pkg, pkg_title, version, domain, port, dir, status, created_at, updated_at, last_error FROM deployment`
+	q := `SELECT id, host_id, pkg, pkg_title, version, domain, port, dir, status, params_enc, kind, meta, created_at, updated_at, last_error FROM deployment`
 	args := []any{}
 	if hostID != "" {
 		q += ` WHERE host_id = ?`
@@ -564,7 +601,7 @@ func (s *Store) ListDeployments(ctx context.Context, hostID string) ([]Deploymen
 	var out []Deployment
 	for rows.Next() {
 		var d Deployment
-		if err := rows.Scan(&d.ID, &d.HostID, &d.Pkg, &d.PkgTitle, &d.Version, &d.Domain, &d.Port, &d.Dir, &d.Status, &d.CreatedAt, &d.UpdatedAt, &d.LastError); err != nil {
+		if err := rows.Scan(&d.ID, &d.HostID, &d.Pkg, &d.PkgTitle, &d.Version, &d.Domain, &d.Port, &d.Dir, &d.Status, &d.ParamsEnc, &d.Kind, &d.Meta, &d.CreatedAt, &d.UpdatedAt, &d.LastError); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

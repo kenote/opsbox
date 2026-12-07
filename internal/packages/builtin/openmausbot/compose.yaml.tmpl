@@ -2,6 +2,8 @@ services:
   openmausbot:
     image: ghcr.io/milind-soni/openmausbot:latest
     container_name: opsbox-openmausbot
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     init: true
     shm_size: 512m
@@ -19,6 +21,8 @@ services:
   edge:
     image: caddy:2.10.2
     container_name: opsbox-openmausbot-edge
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     network_mode: "service:openmausbot"
     depends_on:

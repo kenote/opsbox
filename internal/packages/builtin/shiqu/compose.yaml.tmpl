@@ -2,6 +2,8 @@ services:
   api:
     image: ghcr.io/kenote/shiqu-api:latest
     container_name: opsbox-shiqu-api
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     ports:
       - '{{ if .Domain }}127.0.0.1{{ else }}0.0.0.0{{ end }}:{{ .Port }}:8080'
@@ -34,6 +36,8 @@ services:
   downloader:
     image: ghcr.io/kenote/shiqu-downloader:latest
     container_name: opsbox-shiqu-downloader
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     environment:
       ARIA2_RPC_SECRET: '{{ .P "aria2_secret" }}'
@@ -49,6 +53,8 @@ services:
   postgres:
     image: postgres:17
     container_name: opsbox-shiqu-postgres
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     environment:
       POSTGRES_USER: shiqu

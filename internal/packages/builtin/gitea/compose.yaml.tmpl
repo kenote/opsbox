@@ -2,6 +2,8 @@ services:
   gitea:
     image: gitea/gitea:1.22.3
     container_name: opsbox-gitea
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     environment:
       GITEA__database__DB_TYPE: sqlite3

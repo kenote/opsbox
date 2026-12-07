@@ -1277,11 +1277,124 @@ async function cronAction(kind, idx) {
 }
 
 /* ============ 视图：应用市场 ============ */
+
+async function adoptDialog() {
+  const hosts = (S.hosts || []).filter((h) => (h.protocol || 'ssh') === 'ssh');
+  if (!hosts.length) { toast('先添加一台 SSH 主机', 'warn'); return; }
+  const m = openModal({
+    title: '接管已有服务',
+    wide: true,
+    body: `<div class="row gap8" style="flex-wrap:wrap;align-items:center">
+        <select class="input" id="adoptHost" style="max-width:260px">${hosts.map((h) => `<option value="${h.id}">${esc(h.alias)} · ${esc(h.ip)}</option>`).join('')}</select>
+        <input class="input" id="adoptPP" type="password" placeholder="私钥密码（如需要）" style="max-width:180px">
+        <button class="btn" id="adoptScan">扫描</button>
+        <span class="small muted" id="adoptScanInfo"></span>
+      </div>
+      <p class="small muted" style="margin:10px 0 0">扫描主机上已在运行的容器，选择后接管为 OpsBox 应用（会重建容器，约数秒中断）；systemd 服务仅展示，暂不接管。</p>
+      <div id="adoptResult" style="margin-top:4px"></div>`,
+    footer: '<button class="btn" data-close>关闭</button>',
+  });
+  const $ = (sel) => m.querySelector(sel);
+  let picked = null;
+
+  $('#adoptScan').onclick = async () => {
+    const hostId = $('#adoptHost').value;
+    const pp = $('#adoptPP').value || '';
+    $('#adoptScanInfo').textContent = '扫描中…';
+    try {
+      const r = await api(`/hosts/${hostId}/adopt/scan?passphrase=` + encodeURIComponent(pp));
+      $('#adoptScanInfo').textContent = '';
+      const gw = r.gateway || {};
+      const gwText = gw.type === 'none' ? '未检测到 Caddy 网关' : `网关：${gw.type}${gw.version ? ' ' + gw.version : ''}`;
+      const rows = (r.containers || []).map((c) => `<tr>
+          <td><input type="radio" name="adoptC" value="${esc(c.name)}" ${c.managed || c.name === 'opsbox-caddy' ? 'disabled' : ''}></td>
+          <td>${esc(c.name)}${c.managed ? ' <span class="badge">已托管</span>' : ''}${c.caddy ? ' <span class="badge">Caddy</span>' : ''}</td>
+          <td class="small">${esc(c.image)}</td>
+          <td class="small">${esc(c.state)}</td>
+          <td class="small muted">${esc(c.ports || '—')}</td>
+        </tr>`).join('');
+      $('#adoptResult').innerHTML = `
+        <div class="small muted" style="margin:8px 0">${r.docker ? 'Docker ' + esc(r.dockerVersion) : '未检测到 Docker'} · ${gwText}${(r.units || []).length ? ' · systemd 运行中 ' + r.units.length + ' 个' : ''}</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th style="width:36px"></th><th>容器</th><th>镜像</th><th>状态</th><th>端口</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="small muted">没有可接管的容器</td></tr>'}</tbody></table></div>
+        <div id="adoptForm" style="display:none;margin-top:14px"></div>`;
+      m.querySelectorAll('input[name="adoptC"]').forEach((el) => {
+        el.onchange = () => {
+          picked = (r.containers || []).find((c) => c.name === el.value);
+          showAdoptForm();
+        };
+      });
+    } catch (e) {
+      $('#adoptScanInfo').textContent = '';
+      toast('扫描失败：' + e.message, 'bad');
+    }
+  };
+
+  const showAdoptForm = () => {
+    const f = $('#adoptForm');
+    if (!picked) { f.style.display = 'none'; return; }
+    const guess = picked.name.replace(/[^a-zA-Z0-9_.-]/g, '-').replace(/^[-_.]+/, '');
+    f.style.display = 'block';
+    f.innerHTML = `<div class="card"><div class="card-body">
+        <div class="row gap8" style="flex-wrap:wrap">
+          <label class="small muted">应用名<input class="input" id="adoptName" value="${esc(guess)}" style="max-width:200px"></label>
+          <label class="small muted">域名（可选）<input class="input" id="adoptDomain" placeholder="app.example.com" style="max-width:220px"></label>
+          <label class="small muted">端口<input class="input" id="adoptPort" type="number" style="max-width:110px"></label>
+        </div>
+        <div class="row gap8" style="margin-top:10px">
+          <button class="btn" id="adoptPreviewBtn">预览</button>
+          <button class="btn pri" id="adoptGo" disabled>确认接管</button>
+        </div>
+        <div id="adoptPreview" class="small" style="margin-top:10px"></div>
+      </div></div>`;
+    $('#adoptPreviewBtn').onclick = previewAdopt;
+    $('#adoptGo').onclick = runAdopt;
+  };
+
+  const previewAdopt = async () => {
+    const hostId = $('#adoptHost').value;
+    const pp = $('#adoptPP').value || '';
+    $('#adoptPreview').innerHTML = '<span class="muted">生成预览…</span>';
+    try {
+      const p = await api(`/hosts/${hostId}/adopt/preview?container=` + encodeURIComponent(picked.name) + '&passphrase=' + encodeURIComponent(pp));
+      $('#adoptPort').value = $('#adoptPort').value || p.suggestPort || '';
+      const warns = (p.warnings || []).map((w) => `<div>• ${esc(w)}</div>`).join('');
+      $('#adoptPreview').innerHTML = `<div class="small muted" style="margin-bottom:6px">镜像 ${esc(p.image)} · 环境变量 ${p.envKeys} 个 · 挂载 ${(p.volumes || []).length} 个</div>
+        ${warns ? `<div class="small" style="margin-bottom:8px">${warns}</div>` : ''}
+        <pre class="code" style="max-height:220px;overflow:auto">${esc(p.compose)}</pre>`;
+      $('#adoptGo').disabled = false;
+    } catch (e) {
+      $('#adoptPreview').innerHTML = '';
+      toast('预览失败：' + e.message, 'bad');
+    }
+  };
+
+  const runAdopt = async () => {
+    const hostId = $('#adoptHost').value;
+    const name = $('#adoptName').value.trim();
+    const domain = $('#adoptDomain').value.trim();
+    const port = parseInt($('#adoptPort').value, 10) || 0;
+    if (!name) { toast('请填写应用名', 'warn'); return; }
+    const ok = await confirmModal('接管容器', `接管 ${picked.name} 会停止并删除原容器，再用 compose 重建（数据卷保留）。继续？`, '确认接管', true);
+    if (!ok) return;
+    $('#adoptGo').disabled = true;
+    try {
+      const r = await api(`/hosts/${hostId}/adopt`, { method: 'POST', body: { container: picked.name, name, domain, port, passphrase: $('#adoptPP').value || '' } });
+      closeModal();
+      toast('已接管 ' + (r.deployment ? r.deployment.pkgTitle : name));
+      if (r.siteWarning) toast(r.siteWarning, 'warn');
+      go('#/apps');
+    } catch (e) {
+      $('#adoptGo').disabled = false;
+      toast('接管失败：' + e.message, 'bad');
+    }
+  };
+}
+
 async function viewApps() {
   const [pkgs, deps, hosts] = await Promise.all([api('/packages'), api('/deployments'), api('/hosts')]);
   S.packages = pkgs; S.deployments = deps; S.hosts = hosts;
   setCrumb('<b>应用市场</b>');
-  setTopActions('');
+  setTopActions('<button class="btn" data-act="adoptService">＋ 接管已有服务</button>');
   const colors = { gitea: '#3a7d5c', wireguard: '#88171a', 'hermes-agent': '#c96442', openmausbot: '#0b7a75', shiqu: '#8b5e34' };
   const cards = pkgs.map((p) => `<div class="card pkg">
       <div class="pkg-top"><div class="pkg-icon" style="background:${colors[p.name] || '#5b6b85'}">${esc(p.title.slice(0, 1))}</div>
@@ -1379,10 +1492,14 @@ function importPackage() {
 }
 
 async function deleteDeploymentRecord(id) {
-  const ok = await confirmModal('清除部署记录', '只会删除本地记录，不会卸载服务器上的应用或数据。', '清除', true);
+  const dep = (S.deployments || []).find((x) => x.id === id);
+  const adopted = !!dep && dep.kind === 'adopted';
+  const ok = adopted
+    ? await confirmModal('停止并移除接管容器', '会停止并删除接管的容器（数据卷保留），同时删除本地记录。', '停止并移除', true)
+    : await confirmModal('清除部署记录', '只会删除本地记录，不会卸载服务器上的应用或数据。', '清除', true);
   if (!ok) return;
   try {
-    await api('/deployments/' + id, { method: 'DELETE' });
+    await api('/deployments/' + id + (adopted ? '?purge=1' : ''), { method: 'DELETE' });
     toast('已清除记录');
     viewApps();
   } catch (e) { toast('清除失败：' + e.message, 'err'); }
@@ -1497,13 +1614,14 @@ async function viewAppDetail(id) {
   const d = data.deployment, host = d.hostId ? await api('/hosts/' + d.hostId).catch(() => null) : null;
   setCrumb(`<a href="#/apps">应用市场</a> / <b>${esc(d.pkgTitle)}</b>${d.hostId && host ? ` · <a href="#/hosts/${esc(d.hostId)}">${esc(host.alias)}</a>` : ''}`);
   setTopActions('');
+  const adopted = d.kind === 'adopted';
   const canOpen = !data.package || data.package.openApp !== false;
   const openBtn = !canOpen ? '' : d.domain
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
     : `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`;
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(d.pkgTitle)}</h1>
-      <div class="page-sub">${esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
+      <div class="page-sub">${adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
@@ -1529,8 +1647,8 @@ async function viewAppDetail(id) {
       <div class="card"><div class="card-head"><h3>运维入口</h3></div><div class="card-body">
         <div class="list-row"><div class="grow"><b class="small">部署日志</b><div class="small muted">查看这次部署的完整输出</div></div>
           <button class="btn sm" data-act="depTasks" data-id="${d.id}">任务记录</button></div>
-        <div class="list-row"><div class="grow"><b class="small">容器日志</b><div class="small muted">最近 100 行 stdout/stderr</div></div>
-          <button class="btn sm" data-act="containerLogs" data-id="${d.id}" data-pkg="${esc(d.pkg)}">查看</button></div>
+        ${adopted ? '' : `<div class="list-row"><div class="grow"><b class="small">容器日志</b><div class="small muted">最近 100 行 stdout/stderr</div></div>
+          <button class="btn sm" data-act="containerLogs" data-id="${d.id}" data-pkg="${esc(d.pkg)}">查看</button></div>`}
         <div class="list-row"><div class="grow"><b class="small">重新部署</b><div class="small muted">按同一参数重跑 compose up</div></div>
           <button class="btn sm" data-act="restartDep" data-id="${d.id}">重启</button></div>
       </div></div>
@@ -4076,6 +4194,7 @@ document.addEventListener('click', async (e) => {
       case 'editHost': return addHostDialog(S.hosts.find((h) => h.id === id));
       case 'rebootHost': return rebootHost(id);
       case 'openHost': return go('#/hosts/' + id);
+      case 'adoptService': return adoptDialog();
       case 'openApp': return go('#/apps/' + id);
       case 'openHost': return go('#/hosts/' + id);
       case 'openTask': return go('#/tasks/' + id);

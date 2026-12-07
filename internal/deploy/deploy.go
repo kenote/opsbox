@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/packages"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
@@ -249,6 +250,19 @@ fi`, edge, edge+"/apps", remoteRoot+"/static", edge+"/Caddyfile", caddyfile, edg
 }
 
 func (d *Deployer) installSite(c *ssh.Client, pkg *packages.Package, domain string, port int, t *task.Task) error {
+	info := gateway.Detect(c)
+	if info.Type == "systemd" || info.Type == "docker" {
+		if info.Version != "" {
+			t.Logf("检测到现有 Caddy %s（%s），直接接入", info.Version, info.Type)
+		} else {
+			t.Logf("检测到现有 Caddy 网关（%s），直接接入", info.Type)
+		}
+		if err := gateway.EnsureSite(c, info, domain, fmt.Sprintf("127.0.0.1:%d", port)); err != nil {
+			return fmt.Errorf("接入现有 Caddy 失败：%v", err)
+		}
+		t.Logf("已写入站点 %s，Caddy 已 reload（证书将自动申请）", domain)
+		return nil
+	}
 	if err := d.ensureCaddy(c, t); err != nil {
 		return err
 	}
@@ -473,6 +487,17 @@ $SUDO ufw status | head -20
 }
 
 // Restart 异步重启一个已部署应用。
+// adoptedName 从部署 meta（docker inspect JSON）里取容器名。
+func adoptedName(meta string) string {
+	var arr []struct {
+		Name string `json:"Name"`
+	}
+	if meta == "" || json.Unmarshal([]byte(meta), &arr) != nil || len(arr) == 0 {
+		return ""
+	}
+	return strings.TrimPrefix(arr[0].Name, "/")
+}
+
 func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task.Task, error) {
 	dep, err := d.Store.GetDeployment(ctx, depID)
 	if err != nil {
@@ -496,6 +521,18 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 			defer client.Close()
 			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose restart", shellQuote(dep.Dir)), t); err != nil {
 				return err
+			}
+			if dep.Kind == "adopted" {
+				name := adoptedName(dep.Meta)
+				if name == "" {
+					return errors.New("找不到接管的容器名")
+				}
+				st := strings.TrimSpace(sshx.RunSoft(client, fmt.Sprintf("docker inspect -f '{{.State.Status}}' %s 2>/dev/null", shellQuote(name))))
+				if st != "running" {
+					return fmt.Errorf("容器状态为 %q", st)
+				}
+				t.Logf("容器 %s 运行中", name)
+				return nil
 			}
 			pkg, err := packages.Get(dep.Pkg)
 			if err != nil {

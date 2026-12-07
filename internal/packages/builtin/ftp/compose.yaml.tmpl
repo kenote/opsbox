@@ -2,6 +2,8 @@ services:
   ftp:
     image: delfer/alpine-ftp-server:latest
     container_name: opsbox-ftp
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     environment:
       USERS: '{{ .P "ftp_users" }}'

@@ -2,6 +2,8 @@ services:
   wireguard:
     image: '{{ .Image }}'
     container_name: '{{ .Container }}'
+    labels:
+      opsbox.managed: "true"
     restart: unless-stopped
     ports:
       - '{{ .P "wg_port" }}:51820/udp'

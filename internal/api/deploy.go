@@ -11,6 +11,7 @@ import (
 
 	"github.com/kenote/opsbox/internal/deploy"
 	"github.com/kenote/opsbox/internal/packages"
+	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
 )
 
@@ -194,6 +195,23 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 // deleteDeployment 只删本地记录，服务器上的容器/数据保持不动。
 func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	dep, err := s.Store.GetDeployment(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	// 接管的容器支持 purge：compose down 并清掉应用目录（数据卷保留）
+	if r.URL.Query().Get("purge") == "1" && dep.Kind == "adopted" && dep.HostID != "" && dep.Dir != "" {
+		if h, err := s.Store.GetHost(r.Context(), dep.HostID); err == nil {
+			if target, err := s.target(r.Context(), h, r.URL.Query().Get("passphrase")); err == nil {
+				if c, _, err := sshx.Dial(target); err == nil {
+					defer c.Close()
+					sshx.RunSoft(c, fmt.Sprintf("cd %s && docker compose down --remove-orphans 2>&1", shellQuoteAdopt(dep.Dir)))
+					sshx.RunSoft(c, "rm -rf "+shellQuoteAdopt(dep.Dir))
+				}
+			}
+		}
+	}
 	if err := s.Store.DeleteDeployment(r.Context(), id); err != nil {
 		writeErr(w, http.StatusNotFound, "部署记录不存在")
 		return

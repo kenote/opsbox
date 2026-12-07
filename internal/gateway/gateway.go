@@ -132,11 +132,8 @@ func EnsureSite(c *ssh.Client, info Info, domain, target string) error {
 		if cfg == "" {
 			cfg = "/etc/caddy/Caddyfile"
 		}
-		// 容器内的路径通常与宿主机不同：opsbox 用 /etc/caddy/apps
-		innerCfg := cfg
-		if info.Type == "opsbox-docker" {
-			innerCfg = "/etc/caddy/Caddyfile"
-		}
+		// 容器内配置路径恒为 /etc/caddy/Caddyfile（宿主机路径不能直接给容器用）
+		innerCfg := "/etc/caddy/Caddyfile"
 		if out, err := sshx.Run(c, fmt.Sprintf(`docker exec %s caddy reload --config %s`, shellQuote(info.Container), shellQuote(innerCfg))); err != nil {
 			return fmt.Errorf("reload Caddy 失败: %v %s", err, firstLine(out))
 		}

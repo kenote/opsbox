@@ -522,6 +522,20 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose restart", shellQuote(dep.Dir)), t); err != nil {
 				return err
 			}
+			if dep.Kind == "project" {
+				var meta struct {
+					ConfigFile string `json:"configFile"`
+				}
+				_ = json.Unmarshal([]byte(dep.Meta), &meta)
+				if meta.ConfigFile == "" {
+					return errors.New("项目缺少 compose 配置路径")
+				}
+				if err := streamCmd(client, fmt.Sprintf("docker compose -f %s restart 2>&1", shellQuote(meta.ConfigFile)), t); err != nil {
+					return err
+				}
+				t.Logf("Compose 项目已重启")
+				return nil
+			}
 			if dep.Kind == "adopted" {
 				name := adoptedName(dep.Meta)
 				if name == "" {

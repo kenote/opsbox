@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -36,8 +37,16 @@ type adoptScanResult struct {
 	Docker     bool             `json:"docker"`
 	DockerVer  string           `json:"dockerVersion"`
 	Containers []adoptContainer `json:"containers"`
+	Projects   []adoptProject   `json:"projects"`
 	Units      []string         `json:"units"`
 	Gateway    gateway.Info     `json:"gateway"`
+}
+
+type adoptProject struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	ConfigFile string `json:"configFile"`
+	WorkingDir string `json:"workingDir"`
 }
 
 var systemUnits = map[string]bool{
@@ -67,11 +76,32 @@ func (s *Server) adoptScan(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.Close()
 
-	out := adoptScanResult{Containers: []adoptContainer{}, Units: []string{}}
+	out := adoptScanResult{Containers: []adoptContainer{}, Projects: []adoptProject{}, Units: []string{}}
 	ver := strings.TrimSpace(sshx.RunSoft(c, `docker version --format '{{.Server.Version}}' 2>/dev/null`))
 	if ver != "" {
 		out.Docker = true
 		out.DockerVer = ver
+		if lsJSON := strings.TrimSpace(sshx.RunSoft(c, `docker compose ls --format json 2>/dev/null`)); strings.HasPrefix(lsJSON, "[") {
+			var arr []struct {
+				Name        string `json:"Name"`
+				Status      string `json:"Status"`
+				ConfigFiles string `json:"ConfigFiles"`
+			}
+			if json.Unmarshal([]byte(lsJSON), &arr) == nil {
+				for _, p := range arr {
+					cf := strings.TrimSpace(strings.Split(p.ConfigFiles, ",")[0])
+					if cf == "" {
+						continue
+					}
+					if strings.HasPrefix(filepath.Dir(cf), "/opt/opsbox/apps/") {
+						continue
+					}
+					out.Projects = append(out.Projects, adoptProject{
+						Name: p.Name, Status: p.Status, ConfigFile: cf, WorkingDir: filepath.Dir(cf),
+					})
+				}
+			}
+		}
 		ps := sshx.RunSoft(c, `docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "opsbox.managed"}}' 2>/dev/null`)
 		for _, line := range strings.Split(ps, "\n") {
 			f := strings.Split(line, "\t")
@@ -175,6 +205,7 @@ type composeNetwork struct {
 
 var secretKeyRe = regexp.MustCompile(`(?i)(PASS|PWD|TOKEN|SECRET|KEY|CREDENTIAL|AUTH|PRIVATE|API)`)
 var invalidSvcRe = regexp.MustCompile(`[^a-z0-9_-]+`)
+var composeNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 func sanitizeService(name string) string {
 	s := strings.ToLower(strings.TrimSpace(name))
@@ -469,6 +500,85 @@ func (s *Server) adoptPreview(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- 执行接管 ----------
+
+// adoptProject 登记已有的 compose 项目：不删容器、不改配置，只作为应用纳入管理。
+func (s *Server) adoptProject(w http.ResponseWriter, r *http.Request) {
+	hostID := chi.URLParam(r, "id")
+	var req struct {
+		Project    string `json:"project"`
+		Name       string `json:"name"`
+		ConfigFile string `json:"configFile"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.Project = strings.TrimSpace(req.Project)
+	if req.Project == "" || !composeNameRe.MatchString(req.Project) {
+		writeErr(w, http.StatusBadRequest, "项目名不合法")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = req.Project
+	}
+	h, err := s.Store.GetHost(r.Context(), hostID)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	deps, _ := s.Store.ListDeployments(r.Context(), hostID)
+	for _, d := range deps {
+		if d.Pkg == "project:"+req.Project {
+			writeErr(w, http.StatusConflict, "该项目已纳入管理")
+			return
+		}
+	}
+	target, err := s.target(r.Context(), h, req.Passphrase)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	c, _, err := sshx.Dial(target)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "SSH 连接失败："+err.Error())
+		return
+	}
+	defer c.Close()
+
+	lsJSON := strings.TrimSpace(sshx.RunSoft(c, `docker compose ls --format json 2>/dev/null`))
+	var cfg string
+	var arr []struct {
+		Name        string `json:"Name"`
+		ConfigFiles string `json:"ConfigFiles"`
+	}
+	if json.Unmarshal([]byte(lsJSON), &arr) == nil {
+		for _, p := range arr {
+			if p.Name == req.Project {
+				cfg = strings.TrimSpace(strings.Split(p.ConfigFiles, ",")[0])
+				break
+			}
+		}
+	}
+	if cfg == "" {
+		writeErr(w, http.StatusNotFound, "项目不存在，请重新扫描")
+		return
+	}
+	dir := filepath.Dir(cfg)
+	meta, _ := json.Marshal(map[string]string{"project": req.Project, "configFile": cfg})
+	dep := &store.Deployment{
+		HostID: hostID, Pkg: "project:" + req.Project, PkgTitle: name,
+		Version: "", Domain: "", Port: 0, Dir: dir,
+		Status: "running", Kind: "project", Meta: string(meta),
+	}
+	if err := s.Store.CreateDeployment(r.Context(), dep); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.log(r.Context(), "deploy.adopt.project", "deployment", dep.ID, "接管 compose 项目 "+req.Project, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"deployment": dep})
+}
 
 func (s *Server) adoptContainer(w http.ResponseWriter, r *http.Request) {
 	hostID := chi.URLParam(r, "id")

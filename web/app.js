@@ -1278,6 +1278,22 @@ async function cronAction(kind, idx) {
 
 /* ============ 视图：应用市场 ============ */
 
+async function adoptProjectPrompt(btn) {
+  const project = btn.dataset.project;
+  const configFile = btn.dataset.config;
+  const hostSel = document.querySelector('#adoptHost');
+  const hostId = hostSel ? hostSel.value : '';
+  const ppEl = document.querySelector('#adoptPP');
+  const ok = await confirmModal('接管 compose 项目', `把 ${project} 纳入管理？不会重建或重启容器，只登记配置以便后续重启/查看。`, '接管', false);
+  if (!ok) return;
+  try {
+    await api('/hosts/' + hostId + '/adopt/project', { method: 'POST', body: { project, configFile, passphrase: ppEl ? ppEl.value : '' } });
+    closeModal();
+    toast('已接管项目 ' + project);
+    go('#/apps');
+  } catch (e) { toast('接管项目失败：' + e.message, 'bad'); }
+}
+
 async function adoptDialog() {
   const hosts = (S.hosts || []).filter((h) => (h.protocol || 'ssh') === 'ssh');
   if (!hosts.length) { toast('先添加一台 SSH 主机', 'warn'); return; }
@@ -1307,7 +1323,7 @@ async function adoptDialog() {
       const gw = r.gateway || {};
       const gwText = gw.type === 'none' ? '未检测到 Caddy 网关' : `网关：${gw.type}${gw.version ? ' ' + gw.version : ''}`;
       const rows = (r.containers || []).map((c) => `<tr>
-          <td><input type="radio" name="adoptC" value="${esc(c.name)}" ${c.managed || c.name === 'opsbox-caddy' ? 'disabled' : ''}></td>
+          <td><input type="radio" name="adoptC" value="${esc(c.name)}" ${c.managed || c.caddy || c.name === 'opsbox-caddy' ? 'disabled' : ''}></td>
           <td>${esc(c.name)}${c.managed ? ' <span class="badge">已托管</span>' : ''}${c.caddy ? ' <span class="badge">Caddy</span>' : ''}</td>
           <td class="small">${esc(c.image)}</td>
           <td class="small">${esc(c.state)}</td>
@@ -1316,6 +1332,11 @@ async function adoptDialog() {
       $('#adoptResult').innerHTML = `
         <div class="small muted" style="margin:8px 0">${r.docker ? 'Docker ' + esc(r.dockerVersion) : '未检测到 Docker'} · ${gwText}${(r.units || []).length ? ' · systemd 运行中 ' + r.units.length + ' 个' : ''}</div>
         <div class="table-wrap"><table class="table"><thead><tr><th style="width:36px"></th><th>容器</th><th>镜像</th><th>状态</th><th>端口</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="small muted">没有可接管的容器</td></tr>'}</tbody></table></div>
+        ${(r.projects || []).length ? `<div class="small muted" style="margin:16px 0 6px">compose 项目（不重建容器，仅纳入管理）</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>状态</th><th>配置</th><th style="width:90px"></th></tr></thead><tbody>
+        ${r.projects.map((p) => `<tr><td>${esc(p.name)}</td><td class="small">${esc(p.status)}</td><td class="small muted">${esc(p.configFile)}</td>
+          <td><button class="btn sm" data-act="adoptProjectPick" data-project="${esc(p.name)}" data-config="${esc(p.configFile)}">接管项目</button></td></tr>`).join('')}
+        </tbody></table></div>` : ''}
         <div id="adoptForm" style="display:none;margin-top:14px"></div>`;
       m.querySelectorAll('input[name="adoptC"]').forEach((el) => {
         el.onchange = () => {
@@ -1494,7 +1515,10 @@ function importPackage() {
 async function deleteDeploymentRecord(id) {
   const dep = (S.deployments || []).find((x) => x.id === id);
   const adopted = !!dep && dep.kind === 'adopted';
-  const ok = adopted
+  const project = !!dep && dep.kind === 'project';
+  const ok = project
+    ? await confirmModal('移除项目管理', '只删除本地记录，不会停止或删除容器。', '移除', true)
+    : adopted
     ? await confirmModal('停止并移除接管容器', '会停止并删除接管的容器（数据卷保留），同时删除本地记录。', '停止并移除', true)
     : await confirmModal('清除部署记录', '只会删除本地记录，不会卸载服务器上的应用或数据。', '清除', true);
   if (!ok) return;
@@ -1615,6 +1639,7 @@ async function viewAppDetail(id) {
   setCrumb(`<a href="#/apps">应用市场</a> / <b>${esc(d.pkgTitle)}</b>${d.hostId && host ? ` · <a href="#/hosts/${esc(d.hostId)}">${esc(host.alias)}</a>` : ''}`);
   setTopActions('');
   const adopted = d.kind === 'adopted';
+  const project = d.kind === 'project';
   const canOpen = !data.package || data.package.openApp !== false;
   const openBtn = !canOpen ? '' : d.domain
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
@@ -1623,7 +1648,7 @@ async function viewAppDetail(id) {
       : `<button class="btn" data-act="setDepPort" data-id="${d.id}">设置访问端口</button>`);
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(d.pkgTitle)}</h1>
-      <div class="page-sub">${adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
+      <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
@@ -1649,7 +1674,7 @@ async function viewAppDetail(id) {
       <div class="card"><div class="card-head"><h3>运维入口</h3></div><div class="card-body">
         <div class="list-row"><div class="grow"><b class="small">部署日志</b><div class="small muted">查看这次部署的完整输出</div></div>
           <button class="btn sm" data-act="depTasks" data-id="${d.id}">任务记录</button></div>
-        ${adopted ? '' : `<div class="list-row"><div class="grow"><b class="small">容器日志</b><div class="small muted">最近 100 行 stdout/stderr</div></div>
+        ${adopted || project ? '' : `<div class="list-row"><div class="grow"><b class="small">容器日志</b><div class="small muted">最近 100 行 stdout/stderr</div></div>
           <button class="btn sm" data-act="containerLogs" data-id="${d.id}" data-pkg="${esc(d.pkg)}">查看</button></div>`}
         <div class="list-row"><div class="grow"><b class="small">重新部署</b><div class="small muted">按同一参数重跑 compose up</div></div>
           <button class="btn sm" data-act="restartDep" data-id="${d.id}">重启</button></div>
@@ -4209,6 +4234,7 @@ document.addEventListener('click', async (e) => {
       case 'rebootHost': return rebootHost(id);
       case 'openHost': return go('#/hosts/' + id);
       case 'adoptService': return adoptDialog();
+      case 'adoptProjectPick': return adoptProjectPrompt(e.target.closest('[data-act]'));
       case 'openApp': return go('#/apps/' + id);
       case 'openHost': return go('#/hosts/' + id);
       case 'openTask': return go('#/tasks/' + id);

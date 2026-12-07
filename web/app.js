@@ -2637,7 +2637,7 @@ async function openFTPFiles(hostId, mount) {
         ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}" data-ftp-raw="${raw}">📁 ${esc(e.name)}</a>`
         : (isTextFile(e.name) ? `<a href="javascript:void 0" data-ftp-edit="${esc(e.path)}" data-ftp-raw="${raw}" title="点击在线编辑">${esc(e.name)}</a>` : esc(e.name));
       return `<tr><td>${nameCell}</td>
-        <td class="mono small">${isDir ? '目录' : fmtBytes(e.size)}</td>
+        <td class="mono small">${isDir ? '<span class="muted">DIR</span>' : fmtBytes(e.size)}</td>
         <td class="mono small">${esc(e.perm || '')}</td>
         <td class="mono small">${e.modTime ? new Date(e.modTime * 1000).toLocaleString() : ''}</td>
         <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}" data-ftp-raw="${raw}">下载</button> `}<button class="btn sm" data-ftp-chmod="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}" data-type="${e.type}" data-perm="${esc(e.perm || '')}">权限</button> <button class="btn sm" data-ftp-copy="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}">复制</button> <button class="btn sm" data-ftp-move="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}">移动</button> <button class="btn sm" data-ftp-rename="${esc(e.path)}" data-ftp-raw="${raw}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-ftp-raw="${raw}" data-type="${e.type}">删除</button></td></tr>`;
@@ -2647,7 +2647,7 @@ async function openFTPFiles(hostId, mount) {
       <div class="card-body"><div class="pathline mono small" style="margin-bottom:8px">${esc(cur)}</div>
         <div class="table-wrap"><table class="table"><thead><tr><th>名称</th><th>大小</th><th>权限</th><th>修改时间</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5" class="muted">空目录</td></tr>'}</tbody></table></div>
-        <div class="small muted" style="margin-top:8px">${proto} 主机仅支持文件浏览、上传、下载、重命名、删除；SSH 专属模块已对 FTP 主机隐藏。</div></div></div>`;
+        <div class="small muted" style="margin-top:8px">${proto} hosts support browsing, uploading, downloading, renaming and deleting; SSH-only modules are hidden for FTP hosts.</div></div></div>`;
     bind();
   };
   main.innerHTML = '<div class="card"><div class="card-body muted small">正在读取 FTP 目录…</div></div>';

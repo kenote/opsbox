@@ -45,6 +45,7 @@
     '名称': 'Name',
     '大小': 'Size',
     '权限': 'Permissions',
+    '权限（如 644、755）': 'Permissions (e.g. 644, 755)',
     '修改时间': 'Modified',
     '更多 ▾': 'More ▾',
     '需要访问令牌': 'Access token required',

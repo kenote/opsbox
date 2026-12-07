@@ -2549,7 +2549,7 @@ async function openFTPFiles(hostId, mount) {
       document.body.appendChild(a); a.click(); a.remove();
     }));
     main.querySelectorAll('[data-ftp-del]').forEach((b) => (b.onclick = async () => {
-      const ok = await confirmModal('删除', `确定删除 <b>${esc(b.dataset.ftpDel)}</b>？`, '删除', true);
+      const ok = await confirmModal('删除', `确定删除 ${esc(b.dataset.ftpDel)}？此操作不可恢复。`, '删除', true);
       if (!ok) return;
       try { await api(`/hosts/${hostId}/ftp/rm`, { method: 'POST', body: { ...sel(b.dataset.ftpRaw, b.dataset.ftpDel), type: b.dataset.type } }); toast('已删除', 'ok'); paint(curRaw, cur, true); } catch (e) { toast(e.message, 'bad'); }
     }));

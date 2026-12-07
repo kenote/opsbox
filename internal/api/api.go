@@ -331,7 +331,7 @@ func (s *Server) createHost(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.Store.CreateHost(r.Context(), h); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			writeErr(w, http.StatusConflict, "该 IP 已存在")
+			writeErr(w, http.StatusConflict, "该 IP 和端口已存在（同一 IP 可用不同端口添加多台主机）")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, err.Error())

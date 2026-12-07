@@ -17,11 +17,11 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schema = `
+const hostTable = `
 CREATE TABLE IF NOT EXISTS host (
   id           TEXT PRIMARY KEY,
   alias        TEXT NOT NULL,
-  ip           TEXT NOT NULL UNIQUE,
+  ip           TEXT NOT NULL,
   port         INTEGER NOT NULL DEFAULT 22,
   protocol     TEXT NOT NULL DEFAULT 'ssh',
   username     TEXT NOT NULL,
@@ -35,8 +35,12 @@ CREATE TABLE IF NOT EXISTS host (
   region       TEXT NOT NULL DEFAULT '',
   country_code TEXT NOT NULL DEFAULT '',
   group_name   TEXT NOT NULL DEFAULT '',
-  created_at   INTEGER NOT NULL
+  created_at   INTEGER NOT NULL,
+  UNIQUE(ip, port)
 );
+`
+
+const schema = hostTable + `
 
 CREATE TABLE IF NOT EXISTS ssh_key (
   id              TEXT PRIMARY KEY,
@@ -136,6 +140,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate group_name: %w", err)
 	}
+	if err := migrateHostUnique(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate host unique: %w", err)
+	}
 	key, err := loadOrCreateKey(filepath.Join(filepath.Dir(path), "secret.key"))
 	if err != nil {
 		db.Close()
@@ -145,6 +153,50 @@ func Open(path string) (*Store, error) {
 }
 
 // loadOrCreateKey 生成/读取本机 AES-256 密钥，用于加密主机密码。
+
+// migrateHostUnique 把旧版 host 表的「ip 全局唯一」改成「(ip, port) 唯一」，
+// 这样同一台机器的 SSH / FTP 可以各建一条记录。
+func migrateHostUnique(db *sql.DB) error {
+	var uv int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
+		return err
+	}
+	var ddl string
+	if err := db.QueryRow(`SELECT COALESCE(sql,'') FROM sqlite_master WHERE type='table' AND name='host'`).Scan(&ddl); err != nil {
+		return err
+	}
+	if uv < 1 && !strings.Contains(ddl, "UNIQUE(ip, port)") {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		create := strings.Replace(hostTable, "CREATE TABLE IF NOT EXISTS host (", "CREATE TABLE host_new (", 1)
+		if create == hostTable {
+			tx.Rollback()
+			return fmt.Errorf("无法构造新 host 表")
+		}
+		cols := "id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, group_name, created_at"
+		stmts := []string{
+			`ALTER TABLE host RENAME TO host_old`,
+			create,
+			`INSERT INTO host_new (` + cols + `) SELECT ` + cols + ` FROM host_old`,
+			`DROP TABLE host_old`,
+			`ALTER TABLE host_new RENAME TO host`,
+		}
+		for _, q := range stmts {
+			if _, err := tx.Exec(q); err != nil {
+				tx.Rollback()
+				return err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	_, err := db.Exec(`PRAGMA user_version = 1`)
+	return err
+}
+
 func loadOrCreateKey(p string) ([]byte, error) {
 	if b, err := os.ReadFile(p); err == nil && len(b) == 32 {
 		return b, nil

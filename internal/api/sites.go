@@ -14,13 +14,88 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
 )
 
-const siteDir = "/opt/opsbox/edge/apps"
+const defaultSiteDir = "/opt/opsbox/edge/apps"
 
-const siteListCmd = "for f in " + siteDir + "/*.caddy; do [ -f \"$f\" ] || continue; echo \"=== $f\"; cat \"$f\"; done 2>/dev/null"
+// siteEnv 由 gateway.Detect 推导出的站点操作环境。
+type siteEnv struct {
+	Info gateway.Info
+	Kind string // container | host | none
+	Dir  string
+}
+
+func detectSiteEnv(cl *ssh.Client) siteEnv {
+	info := gateway.Detect(cl)
+	env := siteEnv{Info: info}
+	switch info.Type {
+	case "opsbox-docker", "docker":
+		env.Kind = "container"
+		env.Dir = info.SiteDir
+	case "systemd":
+		env.Kind = "host"
+		env.Dir = info.SiteDir
+	}
+	if env.Dir == "" {
+		if env.Kind == "host" {
+			env.Dir = "/etc/caddy/opsbox-apps"
+		} else {
+			env.Dir = defaultSiteDir
+		}
+	}
+	if env.Kind == "" {
+		env.Kind = "none"
+	}
+	return env
+}
+
+func siteListCmdFor(dir string) string {
+	return "for f in " + dir + "/*.caddy; do [ -f \"$f\" ] || continue; echo \"=== $f\"; cat \"$f\"; done 2>/dev/null"
+}
+
+// listSitesFor 列出可管理的站点文件，外部 Caddy 额外附带 Caddyfile 里已有的只读站点。
+func listSitesFor(cl *ssh.Client, env siteEnv) []siteRule {
+	sites := parseSiteFiles(sshx.RunSoft(cl, siteListCmdFor(env.Dir)))
+	if env.Info.Type == "docker" && env.Info.ConfigPath != "" {
+		sites = append(sites, parseLegacySites(sshx.RunSoft(cl, "cat "+shellQuoteAdopt(env.Info.ConfigPath)+" 2>/dev/null"))...)
+	}
+	return sites
+}
+
+// parseLegacySites 从 Caddyfile 里提取顶层站点块（外部 Caddy 的存量站点，只读展示）。
+func parseLegacySites(text string) []siteRule {
+	var out []siteRule
+	depth := 0
+	for _, line := range strings.Split(text, "\n") {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if depth == 0 {
+			if i := strings.Index(t, "{"); i > 0 {
+				for _, tok := range strings.Fields(strings.ReplaceAll(t[:i], ",", " ")) {
+					tok = strings.TrimSuffix(strings.TrimPrefix(tok, "http://"), "/")
+					tok = strings.TrimPrefix(tok, "https://")
+					if !strings.Contains(tok, ".") && !strings.HasPrefix(tok, ":") && !strings.HasPrefix(tok, "localhost") {
+						continue
+					}
+					if strings.ContainsAny(tok, "/@") {
+						continue
+					}
+					out = append(out, siteRule{Name: tok, Domain: tok, Type: "legacy", File: ""})
+				}
+			}
+		}
+		depth += strings.Count(t, "{") - strings.Count(t, "}")
+		if depth < 0 {
+			depth = 0
+		}
+	}
+	return out
+}
 
 var (
 	siteDomainRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$`)
@@ -284,34 +359,39 @@ func parseSiteFiles(out string) []siteRule {
 }
 
 // siteFile 把域名映射成受控文件名，拒绝任何路径穿越。
-func siteFile(addr string) (string, bool) {
+func siteFileIn(dir, addr string) (string, bool) {
 	n := siteKey(addr)
 	if n == "" || n == "_" || !siteFileRe.MatchString(n) {
 		return "", false
 	}
-	return siteDir + "/" + n + ".caddy", true
+	return dir + "/" + n + ".caddy", true
 }
 
-func caddyKind(cl *ssh.Client) string {
-	out := sshx.RunSoft(cl, "docker ps --format '{{.Names}}' 2>/dev/null | grep -qx opsbox-caddy && echo container || (command -v caddy >/dev/null 2>&1 && echo host || echo none)")
-	return strings.TrimSpace(out)
-}
+func caddyKind(cl *ssh.Client) string { return detectSiteEnv(cl).Kind }
 
 // validateCaddy 在重载前校验 Caddyfile 语法，坏配置直接回滚，避免拖垮整个网关。
 func validateCaddy(cl *ssh.Client) (string, error) {
-	cmd := `if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx opsbox-caddy; then ` +
-		`docker exec opsbox-caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
-		`elif command -v caddy >/dev/null 2>&1; then caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
-		`else echo "未找到 Caddy（容器或宿主机），无法校验"; exit 1; fi`
-	return sshx.Run(cl, cmd)
+	env := detectSiteEnv(cl)
+	switch env.Kind {
+	case "container":
+		return sshx.Run(cl, fmt.Sprintf(`docker exec %s caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1`, shellQuoteAdopt(env.Info.Container)))
+	case "host":
+		return sshx.Run(cl, `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1`)
+	default:
+		return "", fmt.Errorf("未找到 Caddy（容器或宿主机），无法校验")
+	}
 }
 
 func reloadCaddy(cl *ssh.Client) (string, error) {
-	cmd := `if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx opsbox-caddy; then ` +
-		`docker exec opsbox-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
-		`elif command -v caddy >/dev/null 2>&1; then caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1; ` +
-		`else echo "未找到 Caddy（容器或宿主机），无法重载"; exit 1; fi`
-	return sshx.Run(cl, cmd)
+	env := detectSiteEnv(cl)
+	switch env.Kind {
+	case "container":
+		return sshx.Run(cl, fmt.Sprintf(`docker exec %s caddy reload --config /etc/caddy/Caddyfile 2>&1`, shellQuoteAdopt(env.Info.Container)))
+	case "host":
+		return sshx.Run(cl, `caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1`)
+	default:
+		return "", fmt.Errorf("未找到 Caddy（容器或宿主机），无法重载")
+	}
 }
 
 // hostSites 列出 Caddy 站点（/opt/opsbox/edge/apps/*.caddy）。
@@ -330,7 +410,14 @@ func (s *Server) hostSites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cl.Close()
-	writeJSON(w, http.StatusOK, map[string]any{"caddy": caddyKind(cl), "sites": parseSiteFiles(sshx.RunSoft(cl, siteListCmd))})
+	env := detectSiteEnv(cl)
+	sites := listSitesFor(cl, env)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"caddy":     env.Kind,
+		"container": env.Info.Container,
+		"siteDir":   env.Dir,
+		"sites":     sites,
+	})
 }
 
 // saveSite 新建或覆盖站点并重载 Caddy。
@@ -406,7 +493,6 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		}
 		contentRoot = root
 		content = renderStaticSite(domain, root, allowed, req.Browse, browseTpl, opts)
-		mkdirCmd = "mkdir -p " + siteDir + " " + root + " && "
 		kindText = "静态 " + root
 	} else {
 		if !siteUpRe.MatchString(upstream) || !strings.Contains(upstream, ":") {
@@ -414,17 +500,25 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		content = renderSite(domain, upstream, allowed, opts)
-		mkdirCmd = "mkdir -p " + siteDir + " && "
 	}
-	file, _ := siteFile(domain)
 	cl, ok := s.hostDial(w, r, h, req.Passphrase)
 	if !ok {
 		return
 	}
 	defer cl.Close()
-	if caddyKind(cl) == "none" {
+	env := detectSiteEnv(cl)
+	if env.Kind == "none" {
 		writeErr(w, http.StatusBadRequest, "目标未安装 Caddy，请先在主机上执行「部署基础环境」并勾选 Caddy")
 		return
+	}
+	if env.Info.Type == "docker" && (typ == "static" || sitePortOf(domain) > 0) {
+		writeErr(w, http.StatusBadRequest, "外部 Caddy 容器暂不支持在 OpsBox 里创建静态站点或带端口站点，请改用反向代理（域名 → 127.0.0.1:端口）")
+		return
+	}
+	file, _ := siteFileIn(env.Dir, domain)
+	mkdirCmd = "mkdir -p " + env.Dir + " && "
+	if typ == "static" {
+		mkdirCmd = "mkdir -p " + env.Dir + " " + contentRoot + " && "
 	}
 	// 保存前留一份旧内容，校验失败时回滚。
 	oldContent := sshx.RunSoft(cl, "cat "+file+" 2>/dev/null")
@@ -443,19 +537,21 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	for _, st := range parseSiteFiles(sshx.RunSoft(cl, siteListCmd)) {
+	for _, st := range parseSiteFiles(sshx.RunSoft(cl, siteListCmdFor(env.Dir))) {
 		if st.Type == "static" && st.Root != "" {
 			siteRoots = append(siteRoots, st.Root)
 		}
 	}
-	if out, e := ensureCaddyPorts(cl, needPort, siteRoots); e != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "准备 Caddy 容器失败（挂载静态目录或发布端口）", "output": out})
-		return
+	if env.Info.Type == "opsbox-docker" {
+		if out, e := ensureCaddyPorts(cl, needPort, siteRoots); e != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "准备 Caddy 容器失败（挂载静态目录或发布端口）", "output": out})
+			return
+		}
 	}
 	// 编辑改名：先清理旧站点文件与旧端口的来源限制。
 	if strings.TrimSpace(req.OldDomain) != "" {
 		if oldDomain, e := normalizeSiteAddr(req.OldDomain); e == nil && oldDomain != domain {
-			if of, ok := siteFile(oldDomain); ok {
+			if of, ok := siteFileIn(env.Dir, oldDomain); ok {
 				sshx.RunSoft(cl, privPrefix(cl)+"rm -f "+of)
 			}
 			if p := sitePortOf(oldDomain); p > 0 {
@@ -513,7 +609,7 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log(r.Context(), "host.site.save", "host", h.ID, domain+" → "+kindText, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"output": "已保存并重载 Caddy", "sites": parseSiteFiles(sshx.RunSoft(cl, siteListCmd))})
+	writeJSON(w, http.StatusOK, map[string]any{"output": "已保存并重载 Caddy", "sites": listSitesFor(cl, env)})
 }
 
 // deleteSite 删除站点文件并重载 Caddy。
@@ -532,16 +628,17 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	file, ok := siteFile(req.Name)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "站点名不合法")
-		return
-	}
 	cl, ok := s.hostDial(w, r, h, req.Passphrase)
 	if !ok {
 		return
 	}
 	defer cl.Close()
+	env := detectSiteEnv(cl)
+	file, ok := siteFileIn(env.Dir, req.Name)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "站点名不合法")
+		return
+	}
 	if port := sitePortOf(req.Domain); port > 0 {
 		if out, e := applySiteACL(cl, port, nil); e != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "清理端口来源限制失败", "output": out})
@@ -557,7 +654,7 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log(r.Context(), "host.site.delete", "host", h.ID, req.Name, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"output": "已删除并重载 Caddy", "sites": parseSiteFiles(sshx.RunSoft(cl, siteListCmd))})
+	writeJSON(w, http.StatusOK, map[string]any{"output": "已删除并重载 Caddy", "sites": listSitesFor(cl, env)})
 }
 
 // checkSite 从 VPS 本机回环验证 HTTPS 是否通，返回状态码。
@@ -640,8 +737,9 @@ func (s *Server) allSites(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer cl.Close()
-			row.Caddy = caddyKind(cl)
-			row.Sites = parseSiteFiles(sshx.RunSoft(cl, siteListCmd))
+			env := detectSiteEnv(cl)
+			row.Caddy = env.Kind
+			row.Sites = parseSiteFiles(sshx.RunSoft(cl, siteListCmdFor(env.Dir)))
 			out[i] = row
 		}(i, h)
 	}
@@ -653,7 +751,8 @@ func (s *Server) allSites(w http.ResponseWriter, r *http.Request) {
 // UFW 未启用 → 全部开放；放行 Anywhere → 公网；指定来源 → 白名单；无规则 → 关闭。
 // 站点自身带手动白名单（来源）的保持不变。
 func syncSitePorts(cl *ssh.Client) ([]string, error) {
-	sites := parseSiteFiles(sshx.RunSoft(cl, siteListCmd))
+	env := detectSiteEnv(cl)
+	sites := parseSiteFiles(sshx.RunSoft(cl, siteListCmdFor(env.Dir)))
 	active := ufwActive(cl)
 	var notes []string
 	for _, st := range sites {

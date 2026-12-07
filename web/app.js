@@ -3576,23 +3576,22 @@ async function openSites(hostId, mount) {
   const body = mask.querySelector('#siteBody');
   let sites = [];
   let caddy = 'none';
+  let caddyName = '';
+  let siteDir = '/opt/opsbox/edge/apps';
   let editDomain = '';
 
   const render = () => {
-    const kindText = caddy === 'container' ? '容器 opsbox-caddy' : caddy === 'host' ? '宿主机 caddy' : '未安装';
+    const kindText = caddy === 'container' ? ('容器 ' + (caddyName || 'opsbox-caddy')) : caddy === 'host' ? '宿主机 caddy' : '未安装';
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
-        <div class="small muted">Caddy 网关：<b>${esc(kindText)}</b> · 站点文件 /opt/opsbox/edge/apps/*.caddy</div>
+        <div class="small muted">Caddy 网关：<b>${esc(kindText)}</b> · 站点文件 ${esc(siteDir)}/*.caddy</div>
         <button class="btn sm" data-site="sync">按 UFW 同步端口</button>
       </div>
       <div class="table-wrap"><table><thead><tr><th>域名</th><th>类型</th><th>目标</th><th class="r">操作</th></tr></thead><tbody>
       ${sites.length ? sites.map((st) => `<tr><td class="mono small">${esc(st.domain)}<div class="site-open-wrap"><a class="site-open" href="${esc(siteURL(st.domain))}" target="_blank" rel="noopener">新窗口打开 ↗</a></div></td>
-        <td><span class="badge ${st.type === 'static' ? 'ok' : 'warn'}">${st.type === 'static' ? '静态' : '反代'}</span></td>
-        <td class="mono small">${esc(st.type === 'static' ? (st.root || '—') : (st.upstream || '—'))}${st.allowed && st.allowed.length ? `<div class="small muted">来源：${esc(st.allowed.join(', '))}</div>` : ''}${st.browse ? '<div class="small muted">可浏览目录</div>' : ''}${(st.encode || st.stream || st.maxBody) ? `<div class="small muted">${[st.encode ? '压缩' : '', st.stream ? 'SSE' : '', st.maxBody ? 'max_size ' + esc(st.maxBody) : ''].filter(Boolean).join(' · ')}</div>` : ''}</td>
-        <td class="r"><button class="btn sm" data-site="log" data-domain="${esc(st.domain)}">日志</button>
-        <button class="btn sm" data-site="edit" data-domain="${esc(st.domain)}">编辑</button>
-        <button class="btn sm" data-site="check" data-domain="${esc(st.domain)}">检查 HTTPS</button>
-        <button class="btn sm danger" data-site="del" data-name="${esc(st.name)}" data-domain="${esc(st.domain)}">删除</button></td></tr>`).join('')
+        <td>${st.type === 'legacy' ? '<span class="badge">Caddyfile</span>' : `<span class="badge ${st.type === 'static' ? 'ok' : 'warn'}">${st.type === 'static' ? '静态' : '反代'}</span>`}</td>
+        <td class="mono small">${st.type === 'legacy' ? '<span class="muted">Caddyfile 原有站点（只读）</span>' : esc(st.type === 'static' ? (st.root || '—') : (st.upstream || '—'))}${st.allowed && st.allowed.length ? `<div class="small muted">来源：${esc(st.allowed.join(', '))}</div>` : ''}${st.browse ? '<div class="small muted">可浏览目录</div>' : ''}${(st.encode || st.stream || st.maxBody) ? `<div class="small muted">${[st.encode ? '压缩' : '', st.stream ? 'SSE' : '', st.maxBody ? 'max_size ' + esc(st.maxBody) : ''].filter(Boolean).join(' · ')}</div>` : ''}</td>
+        <td class="r">${st.type === 'legacy' ? '' : '<button class="btn sm" data-site="log" data-domain="' + esc(st.domain) + '">日志</button><button class="btn sm" data-site="edit" data-domain="' + esc(st.domain) + '">编辑</button>'}<button class="btn sm" data-site="check" data-domain="${esc(st.domain)}">检查 HTTPS</button>${st.type === 'legacy' ? '' : '<button class="btn sm danger" data-site="del" data-name="' + esc(st.name) + '" data-domain="' + esc(st.domain) + '">删除</button>'}</td></tr>`).join('')
         : '<tr><td colspan="4" class="muted small">还没有站点。可以反代已有服务，或添加静态站点并上传 zip。</td></tr>'}
       </tbody></table></div>
       <div class="hr"></div>
@@ -3639,6 +3638,8 @@ async function openSites(hostId, mount) {
       const r = await api(`/hosts/${host.id}/sites`, { method: 'POST', body: { passphrase: pp } });
       sites = r.sites || [];
       caddy = r.caddy || 'none';
+      caddyName = r.container || '';
+      siteDir = r.siteDir || siteDir;
       render();
     } catch (e) {
       body.innerHTML = `<span class="badge bad">读取失败</span> <span class="small muted">${esc(e.message)}</span>`;

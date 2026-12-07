@@ -83,5 +83,6 @@ func (s *Server) uploadStaticSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log(r.Context(), "host.site.static.upload", "host", h.ID, domain+" → "+root, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"root": root, "output": out, "sites": parseSiteFiles(sshx.RunSoft(cl, siteListCmd))})
+	env := detectSiteEnv(cl)
+	writeJSON(w, http.StatusOK, map[string]any{"root": root, "output": out, "sites": parseSiteFiles(sshx.RunSoft(cl, siteListCmdFor(env.Dir)))})
 }

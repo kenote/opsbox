@@ -446,7 +446,7 @@ async function viewHost(id, tab) {
   else if (!tabs.some(([k]) => k === tab)) tab = '';
   const tabName = (tabs.find(([k]) => k === tab) || tabs[0])[1];
   S.hosts = await api('/hosts');
-  setCrumb(`<a href="#/hosts">主机</a> / <a href="#/hosts/${id}">${esc(host.alias)}</a>${tab ? ' / <b>' + tabName + '</b>' : ''}`);
+  setCrumb(`<a href="#/hosts">主机</a> / <a href="#/hosts/${id}">${esc(host.alias)}</a>${!isFTP && tab ? ' / <b>' + tabName + '</b>' : ''}`);
   let topActs;
   if (isFTP) {
     topActs = `<button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;

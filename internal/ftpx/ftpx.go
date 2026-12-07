@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/textproto"
 	"path"
 	"strconv"
 	"strings"
@@ -174,4 +175,81 @@ func FriendlyErr(err error) string {
 		return "权限不足：" + msg
 	}
 	return fmt.Sprintf("FTP 错误：%v", err)
+}
+
+// RawConn 是一条用于发送扩展命令（如 SITE CHMOD）的原始 FTP 控制连接。
+type RawConn struct {
+	conn net.Conn
+	tp   *textproto.Conn
+}
+
+// DialRaw 建立原始 FTP/FTPS 控制连接并登录。
+func DialRaw(host string, port int, user, pass string, tlsMode bool) (*RawConn, error) {
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	var (
+		conn net.Conn
+		err  error
+	)
+	if tlsMode {
+		conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", addr, &tls.Config{InsecureSkipVerify: true, ServerName: host})
+	} else {
+		conn, err = net.DialTimeout("tcp", addr, 10*time.Second)
+	}
+	if err != nil {
+		return nil, err
+	}
+	rc := &RawConn{conn: conn}
+	rc.tp = textproto.NewConn(conn)
+	conn.SetDeadline(time.Now().Add(30 * time.Second))
+	if _, _, err := rc.tp.ReadResponse(220); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if tlsMode {
+		if _, _, err := rc.cmd("AUTH TLS"); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		tlsConn := tls.Client(conn, &tls.Config{InsecureSkipVerify: true, ServerName: host})
+		if err := tlsConn.Handshake(); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		rc.conn = tlsConn
+		rc.tp = textproto.NewConn(tlsConn)
+	}
+	if _, _, err := rc.cmd("USER " + user); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if _, _, err := rc.cmd("PASS " + pass); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return rc, nil
+}
+
+func (r *RawConn) cmd(line string) (int, string, error) {
+	if err := r.tp.PrintfLine("%s", line); err != nil {
+		return 0, "", err
+	}
+	return r.tp.ReadResponse(0)
+}
+
+// Chmod 发送 SITE CHMOD。
+func (r *RawConn) Chmod(path, mode string) error {
+	code, msg, err := r.cmd("SITE CHMOD " + mode + " " + path)
+	if err != nil {
+		return err
+	}
+	if code < 200 || code > 299 {
+		return fmt.Errorf("%d %s", code, msg)
+	}
+	return nil
+}
+
+// Close 退出并关闭连接。
+func (r *RawConn) Close() {
+	_, _, _ = r.cmd("QUIT")
+	_ = r.conn.Close()
 }

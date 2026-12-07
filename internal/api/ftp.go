@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -419,6 +420,94 @@ func (s *Server) ftpCopy(w http.ResponseWriter, r *http.Request) { s.ftpTransfer
 
 // ftpMove 移动文件/文件夹到目标目录。
 func (s *Server) ftpMove(w http.ResponseWriter, r *http.Request) { s.ftpTransfer(w, r, true) }
+
+// ftpPassword 取主机密码（明文）。
+func (s *Server) ftpPassword(w http.ResponseWriter, h *store.Host) (string, bool) {
+	pw := ""
+	if h.AuthType == "password" && len(h.PasswordEnc) > 0 {
+		p, err := s.Store.Decrypt(h.PasswordEnc)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "读取主机密码失败："+err.Error())
+			return "", false
+		}
+		pw = p
+	}
+	return pw, true
+}
+
+func chmodRawName(e ftpx.Entry) string {
+	if e.RawName != "" {
+		return e.RawName
+	}
+	return e.Name
+}
+
+// chmodTree 递归修改文件/目录权限（目录先改自身再改子项）。
+func (s *Server) chmodTree(cl *ftpx.Client, rc *ftpx.RawConn, p, mode string) error {
+	entries, err := cl.List(p)
+	isFile := err != nil || (len(entries) == 1 && chmodRawName(entries[0]) == path.Base(p))
+	if isFile {
+		return rc.Chmod(p, mode)
+	}
+	if err := rc.Chmod(p, mode); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := s.chmodTree(cl, rc, path.Join(p, chmodRawName(e)), mode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ftpChmod 修改文件/目录权限（SITE CHMOD，可选递归）。
+func (s *Server) ftpChmod(w http.ResponseWriter, r *http.Request) {
+	h, ok := s.ftpHost(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Path, Raw, Mode, Passphrase string
+		Recursive                   bool
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	p := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	mode := strings.TrimSpace(req.Mode)
+	valid := regexp.MustCompile(`^[0-7]{3,4}$`).MatchString(mode)
+	if !strings.HasPrefix(p, "/") || !valid {
+		writeErr(w, http.StatusBadRequest, "路径或权限不合法（权限示例：644、755）")
+		return
+	}
+	pw, ok := s.ftpPassword(w, h)
+	if !ok {
+		return
+	}
+	cl, ok := s.ftpClient(w, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	rc, err := ftpx.DialRaw(h.IP, h.Port, h.Username, pw, h.Protocol == "ftps")
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "修改权限失败："+ftpx.FriendlyErr(err))
+		return
+	}
+	defer rc.Close()
+	if req.Recursive {
+		err = s.chmodTree(cl, rc, p, mode)
+	} else {
+		err = rc.Chmod(p, mode)
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "修改权限失败："+ftpx.FriendlyErr(err))
+		return
+	}
+	s.log(r.Context(), "host.file.chmod", "host", h.ID, displayName(p)+" "+mode, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(p), "mode": mode, "recursive": req.Recursive})
+}
 
 // ftpCreate 在指定目录下新建空文件（已存在则报错）。
 func (s *Server) ftpCreate(w http.ResponseWriter, r *http.Request) {

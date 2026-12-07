@@ -136,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/ftp/upload", s.ftpUpload)
 		r.Get("/hosts/{id}/ftp/download", s.ftpDownload)
 		r.Post("/hosts/{id}/ftp/mkdir", s.ftpMkdir)
+		r.Post("/hosts/{id}/ftp/chmod", s.ftpChmod)
 		r.Post("/hosts/{id}/ftp/copy", s.ftpCopy)
 		r.Post("/hosts/{id}/ftp/move", s.ftpMove)
 		r.Post("/hosts/{id}/ftp/rm", s.ftpRm)

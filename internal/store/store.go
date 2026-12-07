@@ -237,7 +237,7 @@ func (s *Store) ListHosts(ctx context.Context) ([]Host, error) {
 	var out []Host
 	for rows.Next() {
 		var h Host
-		if err := rows.Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.CreatedAt); err != nil {
+		if err := rows.Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Protocol, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, h)

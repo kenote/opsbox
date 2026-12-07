@@ -2525,7 +2525,7 @@ async function openFTPFiles(hostId, mount) {
     const rows = (r.entries || []).map((e) => {
       const isDir = e.type === 'dir';
       return `<tr><td>${isDir ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}">📁 ${esc(e.name)}</a>` : esc(e.name)}</td>
-        <td class="mono small">${isDir ? '目录' : fmtSize(e.size)}</td>
+        <td class="mono small">${isDir ? '目录' : fmtBytes(e.size)}</td>
         <td class="mono small">${esc(e.perm || '')}</td>
         <td class="mono small">${e.modTime ? new Date(e.modTime * 1000).toLocaleString() : ''}</td>
         <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}">下载</button> `}<button class="btn sm" data-ftp-rename="${esc(e.path)}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-type="${e.type}">删除</button></td></tr>`;

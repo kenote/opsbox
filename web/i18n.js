@@ -36,6 +36,7 @@
     '系统体检': 'Health Check',
     '主目录': 'Home',
     '根目录 /': 'Root /',
+    '上一级': 'Up',
     '加载中…': 'Loading…',
     '上传': 'Upload',
     '新建': 'New',

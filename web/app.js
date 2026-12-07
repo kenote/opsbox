@@ -2514,6 +2514,16 @@ async function openFTPFiles(hostId, mount) {
       try { await api(`/hosts/${hostId}/ftp/mkdir`, { method: 'POST', body: { ...sel(curRaw, cur), name } }); toast('已创建', 'ok'); paint(curRaw, cur, true); } catch (e) { toast(e.message, 'bad'); }
     };
     main.querySelectorAll('[data-ftp-edit]').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); openEditor(a.dataset.ftpRaw, a.dataset.ftpEdit); }));
+    main.querySelectorAll('[data-ftp-copy],[data-ftp-move]').forEach((b) => (b.onclick = async () => {
+      const move = !!b.dataset.ftpMove;
+      const dir = await askModal({ title: move ? '移动到目录' : '复制到目录', label: '目标目录（绝对路径）', value: cur, okText: '确定' });
+      if (!dir) return;
+      try {
+        await api(`/hosts/${hostId}/ftp/${move ? 'move' : 'copy'}`, { method: 'POST', body: { raw: b.dataset.ftpRaw, path: b.dataset.ftpPath, dirPath: dir } });
+        toast(move ? '已移动' : '已复制', 'ok'); paint(curRaw, cur, true);
+      } catch (e) { toast(e.message, 'bad'); }
+    }));
+
     main.querySelectorAll('[data-ftp-dl]').forEach((b) => (b.onclick = () => {
       const q = new URLSearchParams({ token: S.token, path: b.dataset.ftpDl });
       if (b.dataset.ftpRaw) q.set('raw', b.dataset.ftpRaw);
@@ -2613,7 +2623,7 @@ async function openFTPFiles(hostId, mount) {
         <td class="mono small">${isDir ? '目录' : fmtBytes(e.size)}</td>
         <td class="mono small">${esc(e.perm || '')}</td>
         <td class="mono small">${e.modTime ? new Date(e.modTime * 1000).toLocaleString() : ''}</td>
-        <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}" data-ftp-raw="${raw}">下载</button> `}<button class="btn sm" data-ftp-rename="${esc(e.path)}" data-ftp-raw="${raw}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-ftp-raw="${raw}" data-type="${e.type}">删除</button></td></tr>`;
+        <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}" data-ftp-raw="${raw}">下载</button> `}<button class="btn sm" data-ftp-copy="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}">复制</button> <button class="btn sm" data-ftp-move="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}">移动</button> <button class="btn sm" data-ftp-rename="${esc(e.path)}" data-ftp-raw="${raw}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-ftp-raw="${raw}" data-type="${e.type}">删除</button></td></tr>`;
     }).join('');
     main.innerHTML = `<div class="card"><div class="card-head"><h3>文件管理 · ${proto}</h3>
       <div class="row-actions"><button class="btn" data-ftp-up>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-newfile>新建文件</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn" data-ftp-uploaddir>上传文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>

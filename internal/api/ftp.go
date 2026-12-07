@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"fmt"
+	"os"
 	"io"
 	"net/http"
 	"path"
@@ -286,6 +287,138 @@ func (s *Server) ftpMkdir(w http.ResponseWriter, r *http.Request) {
 	s.log(r.Context(), "host.file.mkdir", "host", h.ID, displayName(target), "ok", 0)
 	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(target), "raw": b64str(target)})
 }
+
+// ftpTargetExists 判断目录下是否已存在同名条目（按原始文件名比较）。
+func ftpTargetExists(cl *ftpx.Client, dir, rawName string) bool {
+	entries, err := cl.List(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.RawName
+		if name == "" {
+			name = e.Name
+		}
+		if name == rawName {
+			return true
+		}
+	}
+	return false
+}
+
+// copyFTPPath 递归复制文件或目录。
+// 注意：部分 FTP 服务对文件执行 LIST 会成功并返回该文件自身，用“列表只有自身”判断是文件。
+func copyFTPPath(cl *ftpx.Client, from, to string) error {
+	entries, err := cl.List(from)
+	isFile := err != nil || (len(entries) == 1 && func() bool {
+		name := entries[0].RawName
+		if name == "" {
+			name = entries[0].Name
+		}
+		return name == path.Base(from)
+	}())
+	if !isFile {
+		if err := cl.Mkdir(to); err != nil {
+			return err
+		}
+		for _, e := range entries {
+			rawName := e.RawName
+			if rawName == "" {
+				rawName = e.Name
+			}
+			if err := copyFTPPath(cl, path.Join(from, rawName), path.Join(to, rawName)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	rc, err := cl.Retr(from)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp("", "opsbox-ftp-copy-*")
+	if err != nil {
+		rc.Close()
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := io.Copy(tmp, rc); err != nil {
+		rc.Close()
+		tmp.Close()
+		return err
+	}
+	rc.Close()
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		tmp.Close()
+		return err
+	}
+	err = cl.Stor(to, tmp)
+	tmp.Close()
+	return err
+}
+
+// ftpTransfer 处理复制/移动（dirRaw 优先，其次 dirPath）。
+func (s *Server) ftpTransfer(w http.ResponseWriter, r *http.Request, move bool) {
+	h, ok := s.ftpHost(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Path, Raw, DirPath, DirRaw, Passphrase string
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	from := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	dir := pathOrRaw(req.DirRaw, strings.TrimSpace(req.DirPath))
+	if !strings.HasPrefix(from, "/") || from == "/" || !strings.HasPrefix(dir, "/") {
+		writeErr(w, http.StatusBadRequest, "源路径或目标目录不合法")
+		return
+	}
+	cl, ok := s.ftpClient(w, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	rawName := path.Base(from)
+	to := path.Join(dir, rawName)
+	if path.Dir(path.Clean(from)) == path.Clean(dir) {
+		writeErr(w, http.StatusBadRequest, "源和目标目录相同")
+		return
+	}
+	if ftpTargetExists(cl, dir, rawName) {
+		writeErr(w, http.StatusBadRequest, "目标位置已存在同名文件或目录")
+		return
+	}
+	var err error
+	if move {
+		err = cl.Rename(from, to)
+	} else {
+		err = copyFTPPath(cl, from, to)
+	}
+	if err != nil {
+		act := "复制"
+		if move {
+			act = "移动"
+		}
+		writeErr(w, http.StatusBadGateway, act+"失败："+ftpx.FriendlyErr(err))
+		return
+	}
+	action := "host.file.copy"
+	if move {
+		action = "host.file.move"
+	}
+	s.log(r.Context(), action, "host", h.ID, displayName(from)+" → "+displayName(to), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(to), "raw": b64str(to)})
+}
+
+// ftpCopy 复制文件/文件夹到目标目录。
+func (s *Server) ftpCopy(w http.ResponseWriter, r *http.Request) { s.ftpTransfer(w, r, false) }
+
+// ftpMove 移动文件/文件夹到目标目录。
+func (s *Server) ftpMove(w http.ResponseWriter, r *http.Request) { s.ftpTransfer(w, r, true) }
 
 // ftpCreate 在指定目录下新建空文件（已存在则报错）。
 func (s *Server) ftpCreate(w http.ResponseWriter, r *http.Request) {

@@ -47,9 +47,18 @@ func (s *Server) exportHosts(w http.ResponseWriter, r *http.Request) {
 	for _, k := range keys {
 		keyByID[k.ID] = k
 	}
+	want := map[string]bool{}
+	for _, id := range strings.Split(r.URL.Query().Get("ids"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			want[id] = true
+		}
+	}
 	withSecrets := r.URL.Query().Get("secrets") == "1"
 	out := hostExport{App: "opsbox", Version: 1, ExportedAt: nowUnix(), Hosts: []hostExportItem{}}
 	for _, h := range hosts {
+		if len(want) > 0 && !want[h.ID] {
+			continue
+		}
 		it := hostExportItem{
 			Alias: h.Alias, IP: h.IP, Port: h.Port, Protocol: h.Protocol,
 			Username: h.Username, AuthType: h.AuthType, Group: h.Group,

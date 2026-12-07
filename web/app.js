@@ -3960,15 +3960,39 @@ document.addEventListener('click', async (e) => {
       case 'exportHosts': {
         const m = openModal({
           title: '导出主机',
-          body: `<p class="small muted" style="margin-top:0">导出当前 ${S.hosts.length} 台主机，用于备份或迁移到另一台 OpsBox。</p>
+          body: `<p class="small muted" style="margin-top:0">选择要导出的主机，用于备份或迁移到另一台 OpsBox。</p>
+            <div style="border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;margin:8px 0">
+              <label style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1">
+                <input type="checkbox" id="expAll" checked> <b>全选</b>
+                <span class="muted small" id="expCount" style="margin-left:auto"></span>
+              </label>
+              ${S.hosts.map((h) => `<label style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)">
+                <input type="checkbox" class="exp-host" value="${h.id}" checked>
+                <span>${esc(h.alias)}</span><span class="muted small" style="margin-left:auto">${esc(h.ip)}:${h.port}</span>
+              </label>`).join('') || '<div class="muted small" style="padding:12px">没有可导出的主机</div>'}
+            </div>
             <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="expSecrets"> 包含明文密码（不推荐）</label>
             <p class="small muted" style="margin-bottom:0">开启后 JSON 中会写入密码明文，请只在可信环境下使用；私钥本身不会导出，只带指纹。</p>`,
           footer: '<button class="btn" data-close>取消</button><button class="btn pri" id="expGo">导出 JSON</button>',
         });
+        const syncCount = () => {
+          const all = [...m.querySelectorAll('.exp-host')];
+          const sel = all.filter((x) => x.checked).length;
+          m.querySelector('#expAll').checked = sel === all.length && all.length > 0;
+          m.querySelector('#expCount').textContent = sel === all.length ? `已选 ${sel} 台` : `已选 ${sel} / ${all.length} 台`;
+        };
+        m.querySelector('#expAll').onchange = (e) => {
+          m.querySelectorAll('.exp-host').forEach((x) => { x.checked = e.target.checked; });
+          syncCount();
+        };
+        m.querySelectorAll('.exp-host').forEach((x) => { x.onchange = syncCount; });
+        syncCount();
         m.querySelector('#expGo').onclick = async () => {
           const sec = m.querySelector('#expSecrets').checked;
+          const ids = [...m.querySelectorAll('.exp-host:checked')].map((x) => x.value);
+          if (!ids.length) { toast('请至少选择一台主机', 'warn'); return; }
           try {
-            const res = await fetch('/api/hosts/export?secrets=' + (sec ? '1' : '0'), { headers: { 'X-OpsBox-Token': S.token } });
+            const res = await fetch('/api/hosts/export?secrets=' + (sec ? '1' : '0') + '&ids=' + encodeURIComponent(ids.join(',')), { headers: { 'X-OpsBox-Token': S.token } });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const blob = await res.blob();
             const a = document.createElement('a');

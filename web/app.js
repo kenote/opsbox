@@ -340,11 +340,14 @@ async function viewHosts() {
   setTopActions(`<button class="btn" data-act="refreshHosts">刷新</button><button class="btn pri" data-act="addHost">＋ 添加主机</button>`);
   const rows = S.hosts.map((h) => {
     const osp = osParts(h);
+    const isFtp = h.protocol === 'ftp' || h.protocol === 'ftps';
     return `<tr class="click" data-act="openHost" data-id="${h.id}">
       <td><div style="font-weight:500">${esc(h.alias)}</div><div class="small muted">${h.port === 22 ? '' : '端口 ' + h.port}</div></td>
       <td class="mono small"><span class="copy" data-copy="${esc(h.ip)}" title="点击复制">${esc(h.ip)}</span></td>
       <td class="small">${esc(hostSpec(h))}</td>
-      <td class="small"><div class="cell-ico">${osIcon(h)}<div><div>${esc(osp.name)}</div>${osp.ver ? `<div class="muted" style="font-size:12px">${esc(osp.ver)}</div>` : ''}</div></div></td>
+      <td class="small">${isFtp
+        ? `<div class="cell-ico"><span class="proto-badge">${h.protocol === 'ftps' ? 'FTPS' : 'FTP'}</span></div>`
+        : `<div class="cell-ico">${osIcon(h)}<div><div>${esc(osp.name)}</div>${osp.ver ? `<div class="muted" style="font-size:12px">${esc(osp.ver)}</div>` : ''}</div></div>`}</td>
       <td class="small"><div class="cell-ico">${h.countryCode ? `<span class="flag">${flagEmoji(h.countryCode)}</span>` : ''}<span>${esc(h.region || '—')}</span></div></td>
       <td>${statusBadge(h.status)}</td>
       <td class="small muted">${ago(h.lastSeenAt)}</td>

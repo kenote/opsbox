@@ -514,3 +514,5 @@ label.checkbox input { width: auto; margin: 0; }
 
 /* 文件工具栏按钮间距 */
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.proto-badge { display:inline-block; padding:2px 8px; border-radius:6px; background:var(--accent-soft); color:var(--accent-ink); font-size:11px; font-weight:600; letter-spacing:.3px; }

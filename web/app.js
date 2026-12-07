@@ -2531,6 +2531,52 @@ async function openFTPFiles(hostId, mount) {
       if (!name) return;
       try { await api(`/hosts/${hostId}/ftp/rename`, { method: 'POST', body: { ...sel(b.dataset.ftpRaw, b.dataset.ftpRename), name } }); toast('已重命名', 'ok'); paint(curRaw, cur, true); } catch (e) { toast(e.message, 'bad'); }
     }));
+    const upDir = main.querySelector('[data-ftp-uploaddir]');
+    if (upDir) upDir.onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.webkitdirectory = true; inp.multiple = true;
+      inp.onchange = async () => {
+        const files = Array.from(inp.files || []);
+        if (!files.length) return;
+        const dirs = new Map([['', { raw: curRaw, path: cur }]]);
+        const relOf = (f) => (f.webkitRelativePath || f.name).split('/');
+        // 先按层级建目录
+        const rels = files.map(relOf);
+        rels.sort((a, b) => a.length - b.length);
+        for (const parts of rels) {
+          let acc = '';
+          for (let i = 0; i < parts.length - 1; i++) {
+            const seg = parts[i]; if (!seg) continue;
+            const parent = dirs.get(acc) || dirs.get('');
+            acc = acc ? acc + '/' + seg : seg;
+            if (dirs.has(acc)) continue;
+            try {
+              const r = await api(`/hosts/${hostId}/ftp/mkdir`, { method: 'POST', body: { ...sel(parent.raw, parent.path), name: seg } });
+              dirs.set(acc, { raw: r.raw, path: r.path });
+            } catch (e) {
+              dirs.set(acc, { raw: parent.raw ? parent.raw + '/' + seg : '', path: parent.path.replace(/\/$/, '') + '/' + seg });
+            }
+          }
+        }
+        let okN = 0, badN = 0;
+        for (const f of files) {
+          const parts = relOf(f); const dirRel = parts.slice(0, -1).join('/');
+          const d = dirs.get(dirRel) || dirs.get('');
+          const fd = new FormData();
+          fd.append('dir', d.path); if (d.raw) fd.append('dirRaw', d.raw); fd.append('file', f, f.name);
+          try {
+            const res = await fetch(`/api/hosts/${hostId}/ftp/upload`, { method: 'POST', headers: { 'X-OpsBox-Token': S.token }, body: fd });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || '上传失败');
+            okN++;
+          } catch (e) { badN++; toast(f.webkitRelativePath || f.name, 'bad'); }
+        }
+        toast(`文件夹上传完成：成功 ${okN} 个${badN ? '，失败 ' + badN + ' 个' : ''}`, badN ? 'warn' : 'ok');
+        paint(curRaw, cur, true);
+      };
+      inp.click();
+    };
+
     const up = main.querySelector('[data-ftp-upload]');
     if (up) up.onclick = () => {
       const inp = document.createElement('input');
@@ -2570,7 +2616,7 @@ async function openFTPFiles(hostId, mount) {
         <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}" data-ftp-raw="${raw}">下载</button> `}<button class="btn sm" data-ftp-rename="${esc(e.path)}" data-ftp-raw="${raw}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-ftp-raw="${raw}" data-type="${e.type}">删除</button></td></tr>`;
     }).join('');
     main.innerHTML = `<div class="card"><div class="card-head"><h3>文件管理 · ${proto}</h3>
-      <div class="row-actions"><button class="btn" data-ftp-up>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-newfile>新建文件</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>
+      <div class="row-actions"><button class="btn" data-ftp-up>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-newfile>新建文件</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn" data-ftp-uploaddir>上传文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>
       <div class="card-body"><div class="pathline mono small" style="margin-bottom:8px">${esc(cur)}</div>
         <div class="table-wrap"><table class="table"><thead><tr><th>名称</th><th>大小</th><th>权限</th><th>修改时间</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5" class="muted">空目录</td></tr>'}</tbody></table></div>

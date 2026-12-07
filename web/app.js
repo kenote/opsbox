@@ -447,16 +447,15 @@ async function viewHost(id, tab) {
     : `<button class="btn" data-act="refreshHost" data-id="${id}">刷新</button><button class="btn" data-act="hostInfo" data-id="${id}">采集系统信息</button><button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn" data-act="rebootHost" data-id="${id}">重启</button><button class="btn" data-act="bootstrap" data-id="${id}">部署基础环境</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;
   setTopActions(topActs);
   const nav = tabs.map(([k, name, ico]) => `<a href="#/hosts/${id}${k ? '/' + k : ''}" data-tab="${k}" class="${k === tab ? 'on' : ''}"><span class="ico">${ico}</span>${name}</a>`).join('');
+  const solo = tabs.length === 1;
+  const navHtml = solo ? '' : `<aside class="host-nav"><div class="host-nav-head"><span class="dot"></span>${esc(host.alias)}</div>${nav}</aside>`;
   $('#view').innerHTML = `
     <div class="page-head">
       <div><h1 class="page-title">${esc(host.alias)}</h1>
         <div class="page-sub"><span class="mono copy" data-copy="${esc(host.ip)}" title="点击复制">${esc(host.ip)}</span>${host.region ? ' · ' + (host.countryCode ? flagEmoji(host.countryCode) + ' ' : '') + esc(host.region) : ''}<span class="auth-sub"> · ${isFTP ? (host.protocol === 'ftps' ? 'FTPS' : 'FTP') : '认证 ' + (host.authType === 'key' ? 'SSH 私钥' : '密码')} · </span><span class="mono">${esc(host.username)}</span>${host.port === 22 ? '' : ' · 端口 ' + host.port}</div></div>
     </div>
-    <div class="host-layout">
-      <aside class="host-nav">
-        <div class="host-nav-head"><span class="dot"></span>${esc(host.alias)}</div>
-        ${nav}
-      </aside>
+    <div class="host-layout${solo ? ' solo' : ''}">
+      ${navHtml}
       <div class="host-main" id="hostMain"></div>
     </div>`;
   updateSideStats();

@@ -336,6 +336,7 @@ td.mount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-w
 
 /* 主机内页子导航 */
 .host-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+.host-layout.solo { grid-template-columns: minmax(0, 1fr); }
 .host-nav {
   background: var(--panel); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; gap: 2px;
@@ -510,3 +511,6 @@ label.checkbox input { width: auto; margin: 0; }
 .dk-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .dk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .file-pick { display:inline-flex; align-items:center; gap:8px; margin-top:4px; }
+
+/* 文件工具栏按钮间距 */
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; }

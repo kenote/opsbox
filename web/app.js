@@ -918,7 +918,7 @@ async function viewHostBackup(host, main) {
     } else if (del) {
       const pass = await pp();
       if (pass === null) return;
-      const ok = await confirmModal('删除备份', `确定删除 <b>${esc(del.dataset.bkDel)}</b>？此操作不可恢复。`, '删除', true);
+      const ok = await confirmModal('删除备份', `确定删除 ${esc(del.dataset.bkDel)}？此操作不可恢复。`, '删除', true);
       if (!ok) return;
       try {
         await api(`/hosts/${host.id}/backup/delete`, { method: 'POST', body: { name: del.dataset.bkDel, passphrase: pass } });

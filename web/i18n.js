@@ -826,6 +826,7 @@
   const PATTERNS = [
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
       'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
+    [/^确定删除 (.+)？此操作不可恢复。$/, (all, f) => `Delete ${f}? This cannot be undone.`],
     [/^删除(.+?) ([0-9a-zA-Z]{6,})？此操作不可恢复。$/, (all, label, id) => `Delete ${({容器:'container',镜像:'image'}[label] || label)} ${id}? This cannot be undone.`],
     [/^systemd 单元 (.+) 处于 failed 状态；通常是云厂商初始化脚本自身报错，重启服务无法修复，可忽略或用 journalctl -u (.+) 查看原因$/, (all, u) => `systemd unit ${u} is in failed state; usually the vendor init script itself failed. Restarting cannot fix it—ignore it or run journalctl -u ${u} to see why.`],
     [/^可用内存仅 (\d+) MB；建议重启异常容器或升级内存$/, (all, n) => `Only ${n} MB available; restart unhealthy containers or upgrade RAM.`],

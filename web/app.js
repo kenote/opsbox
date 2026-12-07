@@ -2489,6 +2489,7 @@ async function openFTPFiles(hostId, mount) {
   let parentRaw = '';
   let root = '';
   let rootRaw = '';
+  const norm = (p) => String(p || '').replace(/\/+$/, '') || '/';
   const sel = (raw, p) => (raw ? { raw, path: p } : { path: p });
   const openEditor = async (raw, p) => {
     let r;
@@ -2513,7 +2514,7 @@ async function openFTPFiles(hostId, mount) {
   const bind = () => {
     main.querySelectorAll('[data-ftp-enter]').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); paint(a.dataset.ftpRaw, a.dataset.ftpEnter); }));
     const upBtn = main.querySelector('[data-ftp-up]');
-    if (upBtn) upBtn.onclick = () => { if (cur !== root) paint(parentRaw, parentPath); };
+    if (upBtn) upBtn.onclick = () => { if (norm(cur) !== norm(root)) paint(parentRaw, parentPath); };
     main.querySelector('[data-ftp-refresh]').onclick = () => paint(curRaw, cur, true);
     main.querySelector('[data-ftp-newfile]').onclick = async () => {
       const name = await askModal({ title: '新建文件', label: '文件名（含扩展名）', value: '', okText: '创建' });
@@ -2659,8 +2660,8 @@ async function openFTPFiles(hostId, mount) {
         <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}" data-ftp-raw="${raw}">下载</button> `}<button class="btn sm" data-ftp-chmod="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}" data-type="${e.type}" data-perm="${esc(e.perm || '')}">权限</button> <button class="btn sm" data-ftp-copy="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}">复制</button> <button class="btn sm" data-ftp-move="${esc(e.path)}" data-ftp-raw="${raw}" data-ftp-path="${esc(e.path)}">移动</button> <button class="btn sm" data-ftp-rename="${esc(e.path)}" data-ftp-raw="${raw}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-ftp-raw="${raw}" data-type="${e.type}">删除</button></td></tr>`;
     }).join('');
     main.innerHTML = `<div class="card"><div class="card-head"><h3>文件管理 · ${proto}</h3>
-      <div class="row-actions"><button class="btn" data-ftp-up${cur === root ? ' disabled' : ''}>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-newfile>新建文件</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn" data-ftp-uploaddir>上传文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>
-      <div class="card-body"><div class="pathline mono small" style="margin-bottom:8px">${esc(cur)}${cur === root ? ' <span class="muted">（登录目录，已锁定不可向上）</span>' : ''}</div>
+      <div class="row-actions"><button class="btn" data-ftp-up${norm(cur) === norm(root) ? ' disabled' : ''}>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-newfile>新建文件</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn" data-ftp-uploaddir>上传文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>
+      <div class="card-body"><div class="pathline mono small" style="margin-bottom:8px">${esc(cur)}${norm(cur) === norm(root) ? ' <span class="muted">（登录目录，已锁定不可向上）</span>' : ''}</div>
         <div class="table-wrap"><table class="table"><thead><tr><th>名称</th><th>大小</th><th>权限</th><th>修改时间</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5" class="muted">空目录</td></tr>'}</tbody></table></div>
         <div class="small muted" style="margin-top:8px">${proto} hosts support browsing, uploading, downloading, renaming and deleting; SSH-only modules are hidden for FTP hosts. 文件浏览锁定在登录目录，不能向上越界。</div></div></div>`;

@@ -83,6 +83,8 @@ func (s *Server) Handler() http.Handler {
 		})
 
 		r.Get("/hosts", s.listHosts)
+		r.Get("/hosts/export", s.exportHosts)
+		r.Post("/hosts/import", s.importHosts)
 		r.Post("/hosts", s.createHost)
 		r.Get("/hosts/{id}", s.getHost)
 		r.Patch("/hosts/{id}", s.updateHost)

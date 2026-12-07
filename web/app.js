@@ -340,7 +340,7 @@ async function viewHosts() {
   const bad = S.hosts.filter((h) => h.status === 'failed' || h.status === 'offline').length;
   const deps = S.deployments.length;
   setCrumb('<b>主机</b>');
-  setTopActions(`<button class="btn" data-act="refreshHosts">刷新</button><button class="btn pri" data-act="addHost">＋ 添加主机</button>`);
+  setTopActions(`<button class="btn" data-act="refreshHosts">刷新</button><button class="btn ghost" data-act="importHosts">导入</button><button class="btn ghost" data-act="exportHosts">导出</button><button class="btn pri" data-act="addHost">＋ 添加主机</button>`);
   const rows = shown.map((h) => {
     const osp = osParts(h);
     const isFtp = h.protocol === 'ftp' || h.protocol === 'ftps';
@@ -3929,6 +3929,57 @@ document.addEventListener('click', async (e) => {
         try { history.replaceState(null, '', location.pathname + '?token=' + encodeURIComponent(res.token) + (location.hash || '')); } catch (e) {}
         await viewSettings();
         toast('已轮换，新令牌已写入地址栏', 'ok');
+        return;
+      }
+      case 'importHosts': {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json';
+        inp.onchange = async () => {
+          const f = inp.files[0];
+          if (!f) return;
+          try {
+            const text = await f.text();
+            const parsed = JSON.parse(text);
+            const res = await api('/hosts/import', { method: 'POST', body: parsed });
+            toast(`已导入 ${res.imported} 台，跳过 ${res.skipped} 台`, res.skipped ? 'warn' : 'good');
+            if (res.warnings && res.warnings.length) {
+              openModal({
+                title: '导入结果',
+                wide: true,
+                body: `<div class="small">${res.warnings.map((w) => `<div style="margin:4px 0">• ${esc(w)}</div>`).join('')}</div>`,
+                footer: '<button class="btn" data-close>知道了</button>',
+              });
+            }
+            go('#/hosts');
+          } catch (e) { toast('导入失败：' + e.message, 'bad'); }
+        };
+        inp.click();
+        return;
+      }
+      case 'exportHosts': {
+        const m = openModal({
+          title: '导出主机',
+          body: `<p class="small muted" style="margin-top:0">导出当前 ${S.hosts.length} 台主机，用于备份或迁移到另一台 OpsBox。</p>
+            <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="expSecrets"> 包含明文密码（不推荐）</label>
+            <p class="small muted" style="margin-bottom:0">开启后 JSON 中会写入密码明文，请只在可信环境下使用；私钥本身不会导出，只带指纹。</p>`,
+          footer: '<button class="btn" data-close>取消</button><button class="btn pri" id="expGo">导出 JSON</button>',
+        });
+        m.querySelector('#expGo').onclick = async () => {
+          const sec = m.querySelector('#expSecrets').checked;
+          try {
+            const res = await fetch('/api/hosts/export?secrets=' + (sec ? '1' : '0'), { headers: { 'X-OpsBox-Token': S.token } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const blob = await res.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'opsbox-hosts-' + Date.now() + '.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            closeModal();
+            toast('已导出主机列表');
+          } catch (e) { toast('导出失败：' + e.message, 'bad'); }
+        };
         return;
       }
       case 'addHost': return addHostDialog(null);

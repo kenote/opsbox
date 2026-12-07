@@ -1,0 +1,15 @@
+services:
+  ftp:
+    image: delfer/alpine-ftp-server:latest
+    container_name: opsbox-ftp
+    restart: unless-stopped
+    environment:
+      USERS: '{{ .P "username" }}|{{ .P "password" }}'
+      ADDRESS: '{{ .Host }}'
+      MIN_PORT: '{{ .P "pasv_min" }}'
+      MAX_PORT: '{{ .P "pasv_max" }}'
+    ports:
+      - '{{ .Port }}:21'
+      - '{{ .P "pasv_min" }}-{{ .P "pasv_max" }}:{{ .P "pasv_min" }}-{{ .P "pasv_max" }}'
+    volumes:
+      - ./data:/ftp

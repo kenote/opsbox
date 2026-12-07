@@ -14,7 +14,7 @@
 | 主机 | 增删改查、密码/私钥认证、主机密钥 TOFU 校验、连接测试（TCP → 认证 → 执行分段计时）；SSH 连接可走系统代理 / 环境变量 / SOCKS5 / HTTP 代理 |
 | 系统信息 | 一条 SSH 会话采集系统/CPU/内存/磁盘/网络/Docker/Caddy/UFW/时间与主机名，兼容精简系统 |
 | 基础环境 | 一键在 Ubuntu/Debian 安装 Docker + Compose、Caddy、UFW、常用工具（unzip/zip/tar/rsync 等），幂等、实时日志 |
-| 应用市场 | 内置 Gitea、WireGuard、Hermes Agent、OpenMausBot、Shiqu；支持自定义包编辑 / 导入 / 导出 / 删除 |
+| 应用市场 | 内置 Gitea、WireGuard、Hermes Agent、OpenMausBot、Shiqu、FTP 服务；支持自定义包编辑 / 导入 / 导出 / 删除 |
 | 部署 | 选主机、域名（可选，不填走 IP:端口）、端口、部署目录；渲染 compose、拉镜像、起容器、健康检查、初始化命令、可选 Caddy 站点 |
 | 应用管理 | 通过 SSH 隧道打开应用、重启、下载客户端、部署记录清理 |
 | 站点 | Caddy 站点增删改、静态站点上传 zip、IP:端口、目录浏览、访问白名单、访问日志、按 UFW 同步端口 |
@@ -131,7 +131,7 @@ make build     # 构建两个二进制
 
 **数据存在哪？** 默认 `~/.opsbox`，备份目录里包含 SQLite、加密密钥和访问令牌；换机时复制整个目录即可。
 
-**应用包从哪来？** 内置 Gitea / WireGuard / Hermes Agent / OpenMausBot / Shiqu，也可以自己写 `manifest.yaml` + `compose.yaml.tmpl` 后在应用市场导入 zip。
+**应用包从哪来？** 内置 Gitea / WireGuard / Hermes Agent / OpenMausBot / Shiqu / FTP 服务，也可以自己写 `manifest.yaml` + `compose.yaml.tmpl` 后在应用市场导入 zip。
 
 ## 路线图
 

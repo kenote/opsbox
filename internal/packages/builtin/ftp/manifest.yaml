@@ -1,0 +1,33 @@
+name: ftp
+title: FTP 服务
+version: "1.0.0"
+category: 文件传输
+description: 轻量 vsftpd（Alpine，多架构），给 VPS 提供 FTP 上传下载；被动端口 30000-30009。部署后可在「主机」里添加 FTP 主机直接纳管文件。
+image: delfer/alpine-ftp-server:latest
+container: opsbox-ftp
+port: 21
+needs_domain: false
+memory_mb: 128
+params:
+  - key: username
+    label: 用户名
+    default: "opsbox"
+    help: FTP 登录用户名，建议保持默认
+  - key: password
+    label: 密码
+    secret: true
+    required: true
+    help: FTP 登录密码，不能包含 | 和空格；部署后用它添加 FTP 主机
+  - key: pasv_min
+    label: 被动端口起始
+    default: "30000"
+    help: 需要在防火墙/云安全组放行该端口段
+  - key: pasv_max
+    label: 被动端口结束
+    default: "30009"
+    help: 与起始端口组成被动模式端口段
+health:
+  type: container
+post:
+  - 'ufw status 2>/dev/null | grep -q "Status: active" && ufw allow {{ .Port }}/tcp || true'
+  - 'ufw status 2>/dev/null | grep -q "Status: active" && ufw allow {{ .P "pasv_min" }}:{{ .P "pasv_max" }}/tcp || true'

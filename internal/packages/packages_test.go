@@ -227,3 +227,36 @@ func TestShiquRender(t *testing.T) {
 		}
 	}
 }
+
+func TestFTPRender(t *testing.T) {
+	p, err := Get("ftp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := p.ResolveParams(map[string]string{"password": "S3cret-pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["username"] != "opsbox" || params["pasv_min"] != "30000" || params["pasv_max"] != "30009" {
+		t.Errorf("默认值错误: %#v", params)
+	}
+	out, err := p.Render(RenderCtx{Host: "203.0.113.10", Port: 21, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"USERS: 'opsbox|S3cret-pw'",
+		"ADDRESS: '203.0.113.10'",
+		"MIN_PORT: '30000'",
+		"'21:21'",
+		"'30000-30009:30000-30009'",
+		"./data:/ftp",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+	if _, err := p.ResolveParams(map[string]string{}); err == nil {
+		t.Error("缺少密码时应报错")
+	}
+}

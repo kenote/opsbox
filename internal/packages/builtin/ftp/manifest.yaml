@@ -26,6 +26,7 @@ params:
     label: 被动端口结束
     default: "30009"
     help: 与起始端口组成被动模式端口段
+open_app: false
 health:
   type: container
 post:

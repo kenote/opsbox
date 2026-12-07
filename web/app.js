@@ -1497,7 +1497,8 @@ async function viewAppDetail(id) {
   const d = data.deployment, host = d.hostId ? await api('/hosts/' + d.hostId).catch(() => null) : null;
   setCrumb(`<a href="#/apps">应用市场</a> / <b>${esc(d.pkgTitle)}</b>${d.hostId && host ? ` · <a href="#/hosts/${esc(d.hostId)}">${esc(host.alias)}</a>` : ''}`);
   setTopActions('');
-  const openBtn = d.domain
+  const canOpen = !data.package || data.package.openApp !== false;
+  const openBtn = !canOpen ? '' : d.domain
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
     : `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`;
   $('#view').innerHTML = `

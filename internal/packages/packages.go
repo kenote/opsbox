@@ -53,6 +53,7 @@ type Manifest struct {
 	Params         []Param  `yaml:"params" json:"params"`
 	Health         Health   `yaml:"health" json:"health"`
 	ClientURL      string   `yaml:"client_url" json:"clientUrl"`
+	OpenApp        *bool    `yaml:"open_app" json:"openApp,omitempty"`
 	Post           []string `yaml:"post" json:"-"`
 }
 

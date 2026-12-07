@@ -516,3 +516,12 @@ label.checkbox input { width: auto; margin: 0; }
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .proto-badge { display:inline-block; padding:2px 8px; border-radius:6px; background:var(--accent-soft); color:var(--accent-ink); font-size:11px; font-weight:600; letter-spacing:.3px; }
+
+/* 主机分组筛选 */
+.group-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.group-chips .chip { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font-size: 12px; cursor: pointer; text-decoration: none; }
+.group-chips .chip:hover { border-color: var(--accent); color: var(--accent-ink); }
+.group-chips .chip .n { margin-left: 5px; opacity: .75; }
+.group-chips .chip .lbl { }
+.group-chips .chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); font-weight: 500; }
+.tag-mini { display: inline-block; padding: 1px 6px; border-radius: 5px; background: #eef2f7; color: #64748b; font-size: 10.5px; font-weight: 500; vertical-align: 1px; }

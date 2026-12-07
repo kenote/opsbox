@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS host (
   os_json      TEXT NOT NULL DEFAULT '',
   region       TEXT NOT NULL DEFAULT '',
   country_code TEXT NOT NULL DEFAULT '',
+  group_name   TEXT NOT NULL DEFAULT '',
   created_at   INTEGER NOT NULL
 );
 
@@ -131,6 +132,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate protocol: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE host ADD COLUMN group_name TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		db.Close()
+		return nil, fmt.Errorf("migrate group_name: %w", err)
+	}
 	key, err := loadOrCreateKey(filepath.Join(filepath.Dir(path), "secret.key"))
 	if err != nil {
 		db.Close()
@@ -225,11 +230,12 @@ type Host struct {
 	OSJSON      string `json:"osJson,omitempty"`
 	Region      string `json:"region,omitempty"`
 	CountryCode string `json:"countryCode,omitempty"`
+	Group       string `json:"group"`
 	CreatedAt   int64  `json:"createdAt"`
 }
 
 func (s *Store) ListHosts(ctx context.Context) ([]Host, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, created_at FROM host ORDER BY created_at DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, group_name, created_at FROM host ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +243,7 @@ func (s *Store) ListHosts(ctx context.Context) ([]Host, error) {
 	var out []Host
 	for rows.Next() {
 		var h Host
-		if err := rows.Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Protocol, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.CreatedAt); err != nil {
+		if err := rows.Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Protocol, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.Group, &h.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, h)
@@ -247,8 +253,8 @@ func (s *Store) ListHosts(ctx context.Context) ([]Host, error) {
 
 func (s *Store) GetHost(ctx context.Context, id string) (*Host, error) {
 	var h Host
-	err := s.db.QueryRowContext(ctx, `SELECT id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, created_at FROM host WHERE id = ?`, id).
-		Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Protocol, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, host_key_fp, status, last_seen_at, os_json, region, country_code, group_name, created_at FROM host WHERE id = ?`, id).
+		Scan(&h.ID, &h.Alias, &h.IP, &h.Port, &h.Protocol, &h.Username, &h.AuthType, &h.KeyID, &h.PasswordEnc, &h.HostKeyFP, &h.Status, &h.LastSeenAt, &h.OSJSON, &h.Region, &h.CountryCode, &h.Group, &h.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -258,8 +264,8 @@ func (s *Store) GetHost(ctx context.Context, id string) (*Host, error) {
 func (s *Store) CreateHost(ctx context.Context, h *Host) error {
 	h.ID = newID()
 	h.CreatedAt = now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO host (id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, region, country_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		h.ID, h.Alias, h.IP, h.Port, h.Protocol, h.Username, h.AuthType, h.KeyID, h.PasswordEnc, h.Region, h.CountryCode, h.CreatedAt)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO host (id, alias, ip, port, protocol, username, auth_type, key_id, password_enc, region, country_code, group_name, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		h.ID, h.Alias, h.IP, h.Port, h.Protocol, h.Username, h.AuthType, h.KeyID, h.PasswordEnc, h.Region, h.CountryCode, h.Group, h.CreatedAt)
 	return err
 }
 
@@ -269,8 +275,8 @@ func (s *Store) UpdateHostRegion(ctx context.Context, id, region, code string) e
 }
 
 func (s *Store) SaveHost(ctx context.Context, h *Host) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE host SET alias=?, ip=?, port=?, protocol=?, username=?, auth_type=?, key_id=?, password_enc=?, host_key_fp=?, status=?, last_seen_at=?, os_json=?, region=?, country_code=? WHERE id=?`,
-		h.Alias, h.IP, h.Port, h.Protocol, h.Username, h.AuthType, h.KeyID, h.PasswordEnc, h.HostKeyFP, h.Status, h.LastSeenAt, h.OSJSON, h.Region, h.CountryCode, h.ID)
+	_, err := s.db.ExecContext(ctx, `UPDATE host SET alias=?, ip=?, port=?, protocol=?, username=?, auth_type=?, key_id=?, password_enc=?, host_key_fp=?, status=?, last_seen_at=?, os_json=?, region=?, country_code=?, group_name=? WHERE id=?`,
+		h.Alias, h.IP, h.Port, h.Protocol, h.Username, h.AuthType, h.KeyID, h.PasswordEnc, h.HostKeyFP, h.Status, h.LastSeenAt, h.OSJSON, h.Region, h.CountryCode, h.Group, h.ID)
 	return err
 }
 

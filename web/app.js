@@ -331,18 +331,21 @@ function noHostsHint(extra) {
 }
 
 /* ============ 视图：主机列表 ============ */
+let hostGroupFilter = '';
 async function viewHosts() {
   S.hosts = await api('/hosts');
+  const groups = [...new Set(S.hosts.map((h) => h.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh'));
+  const shown = S.hosts.filter((h) => !hostGroupFilter || (hostGroupFilter === '__none__' ? !h.group : h.group === hostGroupFilter));
   const ok = S.hosts.filter((h) => h.status === 'ok').length;
   const bad = S.hosts.filter((h) => h.status === 'failed' || h.status === 'offline').length;
   const deps = S.deployments.length;
   setCrumb('<b>主机</b>');
   setTopActions(`<button class="btn" data-act="refreshHosts">刷新</button><button class="btn pri" data-act="addHost">＋ 添加主机</button>`);
-  const rows = S.hosts.map((h) => {
+  const rows = shown.map((h) => {
     const osp = osParts(h);
     const isFtp = h.protocol === 'ftp' || h.protocol === 'ftps';
     return `<tr class="click" data-act="openHost" data-id="${h.id}">
-      <td><div style="font-weight:500">${esc(h.alias)}</div><div class="small muted">${h.port === 22 ? '' : '端口 ' + h.port}</div></td>
+      <td><div style="font-weight:500">${esc(h.alias)}${h.group ? ` <span class="tag-mini no-i18n">${esc(h.group)}</span>` : ''}</div><div class="small muted">${h.port === 22 ? '' : '端口 ' + h.port}</div></td>
       <td class="mono small"><span class="copy" data-copy="${esc(h.ip)}" title="点击复制">${esc(h.ip)}</span></td>
       <td class="small">${esc(hostSpec(h))}</td>
       <td class="small">${isFtp
@@ -368,12 +371,14 @@ async function viewHosts() {
       <div class="stat"><div class="k">连接失败</div><div class="v" style="color:var(--bad)">${bad}</div></div>
       <div class="stat"><div class="k">已部署应用</div><div class="v">${deps}</div></div>
     </div>
+    <div class="group-chips"><a class="chip${!hostGroupFilter ? ' on' : ''}" data-group=""><span class="lbl">全部</span><span class="n">${S.hosts.length}</span></a>${S.hosts.some((h) => !h.group) ? `<a class="chip${hostGroupFilter === '__none__' ? ' on' : ''}" data-group="__none__"><span class="lbl">未分组</span><span class="n">${S.hosts.filter((h) => !h.group).length}</span></a>` : ''}${groups.map((g) => `<a class="chip${hostGroupFilter === g ? ' on' : ''}" data-group="${esc(g)}"><span class="lbl no-i18n">${esc(g)}</span><span class="n">${S.hosts.filter((h) => h.group === g).length}</span></a>`).join('')}</div>
     <div class="card">
-      <div class="card-head"><h3>服务器</h3><span class="hint">${S.hosts.length} 台</span></div>
-      ${S.hosts.length ? `<table><thead><tr><th>主机</th><th>IP</th><th>配置</th><th>系统</th><th>地区</th><th>状态</th><th>最近在线</th><th class="r">操作</th></tr></thead><tbody>${rows}</tbody></table>`
-        : `<div class="empty"><div class="big">◌</div>还没有主机，点右上角「添加主机」开始</div>`}
+      <div class="card-head"><h3>服务器</h3><span class="hint">${shown.length} 台${hostGroupFilter ? '（已筛选）' : ''}</span></div>
+      ${shown.length ? `<table><thead><tr><th>主机</th><th>IP</th><th>配置</th><th>系统</th><th>地区</th><th>状态</th><th>最近在线</th><th class="r">操作</th></tr></thead><tbody>${rows}</tbody></table>`
+        : `<div class="empty"><div class="big">◌</div>${S.hosts.length ? '该分组下没有主机' : '还没有主机，点右上角「添加主机」开始'}</div>`}
     </div>`;
   updateSideStats();
+  $$('.group-chips .chip').forEach((c) => (c.onclick = (ev) => { ev.preventDefault(); hostGroupFilter = c.dataset.group || ''; viewHosts(); }));
 
   // 老主机没有地区时，后台补一次；失败只记一次，避免反复请求。
   const missing = S.hosts.filter((h) => (!h.region || (!h.countryCode && h.region !== '内网')) && !S.regionTried[h.id]);
@@ -1747,6 +1752,8 @@ async function addHostDialog(host) {
   S.keys = keys;
   const keyOpts = keys.map((k) => `<option value="${k.id}" ${host && host.keyId === k.id ? 'selected' : ''}>${esc(k.name)} ${k.hasPassphrase ? '(带密码)' : ''}</option>`).join('');
   const isEdit = !!host;
+  const groups = [...new Set((S.hosts || []).map((x) => x.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh'));
+  const groupOpts = groups.map((g) => `<option value="${esc(g)}"></option>`).join('');
   const h = host || { port: 22, protocol: 'ssh', username: 'root', authType: 'key', alias: '', ip: '' };
   const proto0 = h.protocol || 'ssh';
   const ftp0 = proto0 === 'ftp' || proto0 === 'ftps';
@@ -1755,6 +1762,7 @@ async function addHostDialog(host) {
     wide: true,
     body: `<div class="form-grid">
       <div><label>别名</label><input id="hAlias" value="${esc(h.alias)}" placeholder="香港-01"></div>
+      <div><label>分组（可选）</label><input id="hGroup" list="groupList" value="${esc(h.group || '')}" placeholder="例如 生产/测试"><datalist id="groupList">${groupOpts}</datalist></div>
       <div><label>IP / 域名</label><input id="hIp" value="${esc(h.ip)}" placeholder="1.2.3.4"></div>
       <div><label>协议</label><select id="hProto">
         <option value="ssh" ${proto0 === 'ssh' ? 'selected' : ''}>SSH（运维 / 文件）</option>
@@ -1812,6 +1820,7 @@ async function addHostDialog(host) {
       password: $('#hPwd') ? $('#hPwd').value : '',
       region: $('#hRegion') ? $('#hRegion').value.trim() : '',
       countryCode: $('#hCC') ? $('#hCC').value.trim() : '',
+      group: $('#hGroup') ? $('#hGroup').value.trim() : '',
     };
     if (!body.alias || !body.ip || !body.username) { toast('别名、IP、用户名必填', 'bad'); return; }
     try {

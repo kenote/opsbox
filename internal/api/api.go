@@ -234,17 +234,18 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 // ---------- hosts ----------
 
 type hostReq struct {
-	Alias       string `json:"alias"`
-	IP          string `json:"ip"`
-	Port        int    `json:"port"`
-	Protocol    string `json:"protocol"`
-	Username    string `json:"username"`
-	AuthType    string `json:"authType"`
-	KeyID       string `json:"keyId"`
-	Password    string `json:"password"`
-	Passphrase  string `json:"passphrase"`
-	Region      string `json:"region"`
-	CountryCode string `json:"countryCode"`
+	Alias       string  `json:"alias"`
+	IP          string  `json:"ip"`
+	Port        int     `json:"port"`
+	Protocol    string  `json:"protocol"`
+	Username    string  `json:"username"`
+	AuthType    string  `json:"authType"`
+	KeyID       string  `json:"keyId"`
+	Password    string  `json:"password"`
+	Passphrase  string  `json:"passphrase"`
+	Region      string  `json:"region"`
+	CountryCode string  `json:"countryCode"`
+	Group       *string `json:"group"`
 }
 
 func (s *Server) listHosts(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +314,11 @@ func (s *Server) createHost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "密码认证需要填写密码")
 		return
 	}
-	h := &store.Host{Alias: req.Alias, IP: req.IP, Port: req.Port, Protocol: req.Protocol, Username: req.Username, AuthType: req.AuthType, KeyID: req.KeyID}
+	group := ""
+	if req.Group != nil {
+		group = strings.TrimSpace(*req.Group)
+	}
+	h := &store.Host{Alias: req.Alias, IP: req.IP, Port: req.Port, Protocol: req.Protocol, Username: req.Username, AuthType: req.AuthType, KeyID: req.KeyID, Group: group}
 	if req.AuthType == "password" {
 		enc, err := s.Store.Encrypt(req.Password)
 		if err != nil {
@@ -382,6 +387,9 @@ func (s *Server) updateHost(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Region) != "" {
 		h.Region = strings.TrimSpace(req.Region)
 		h.CountryCode = strings.ToUpper(strings.TrimSpace(req.CountryCode))
+	}
+	if req.Group != nil {
+		h.Group = strings.TrimSpace(*req.Group)
 	}
 	if req.Password != "" {
 		enc, err := s.Store.Encrypt(req.Password)

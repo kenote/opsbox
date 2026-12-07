@@ -2482,6 +2482,27 @@ async function openFTPFiles(hostId, mount) {
       if (!name) return;
       try { await api(`/hosts/${hostId}/ftp/mkdir`, { method: 'POST', body: { path: (cur === '/' ? '' : cur) + '/' + name } }); toast('已创建', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
     };
+    main.querySelectorAll('[data-ftp-edit]').forEach((a) => (a.onclick = async (ev) => {
+      ev.preventDefault();
+      const p = a.dataset.ftpEdit;
+      let r;
+      try { r = await api(`/hosts/${hostId}/ftp/read`, { method: 'POST', body: { path: p } }); } catch (e) { toast(e.message, 'bad'); return; }
+      const mask = openModal({
+        title: '编辑 · ' + esc(p),
+        wide: true,
+        body: `<div class="small muted" style="margin-bottom:6px">${fmtBytes(r.size)} · ${r.encoding === 'gbk' ? 'GBK' : 'UTF-8'} · Ctrl/Cmd+S 保存</div>
+          <textarea id="ftpEditor" spellcheck="false" style="width:100%;height:58vh;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.5;resize:vertical"></textarea>`,
+        footer: `<button class="btn" data-close>关闭</button><button class="btn pri" id="ftpSave">保存</button>`,
+      });
+      const ta = $('#ftpEditor');
+      ta.value = r.content || '';
+      const save = async () => {
+        try { await api(`/hosts/${hostId}/ftp/write`, { method: 'POST', body: { path: p, content: ta.value, encoding: r.encoding || 'utf8' } }); toast('已保存', 'ok'); }
+        catch (e) { toast(e.message, 'bad'); }
+      };
+      $('#ftpSave').onclick = save;
+      mask.addEventListener('keydown', (ev) => { if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 's') { ev.preventDefault(); save(); } });
+    }));
     main.querySelectorAll('[data-ftp-dl]').forEach((b) => (b.onclick = () => {
       const a = document.createElement('a');
       a.href = `/api/hosts/${hostId}/ftp/download?token=${encodeURIComponent(S.token)}&path=${encodeURIComponent(b.dataset.ftpDl)}`;
@@ -2524,7 +2545,10 @@ async function openFTPFiles(hostId, mount) {
     cur = r.path || p || '/';
     const rows = (r.entries || []).map((e) => {
       const isDir = e.type === 'dir';
-      return `<tr><td>${isDir ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}">📁 ${esc(e.name)}</a>` : esc(e.name)}</td>
+      const nameCell = isDir
+        ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}">📁 ${esc(e.name)}</a>`
+        : (isTextFile(e.name) ? `<a href="javascript:void 0" data-ftp-edit="${esc(e.path)}" title="点击在线编辑">${esc(e.name)}</a>` : esc(e.name));
+      return `<tr><td>${nameCell}</td>
         <td class="mono small">${isDir ? '目录' : fmtBytes(e.size)}</td>
         <td class="mono small">${esc(e.perm || '')}</td>
         <td class="mono small">${e.modTime ? new Date(e.modTime * 1000).toLocaleString() : ''}</td>

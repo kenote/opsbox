@@ -8,8 +8,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/text/encoding/simplifiedchinese"
 
 	"github.com/kenote/opsbox/internal/ftpx"
 	"github.com/kenote/opsbox/internal/sshx"
@@ -292,4 +294,95 @@ func (s *Server) ftpRename(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log(r.Context(), "host.file.rename", "host", h.ID, req.From+" → "+req.To, "ok", 0)
 	writeJSON(w, http.StatusOK, map[string]any{"path": req.To})
+}
+
+// ftpRead 读取文本文件内容，非 UTF-8 时按 GBK 解码并返回原编码。
+func (s *Server) ftpRead(w http.ResponseWriter, r *http.Request) {
+	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	var req struct {
+		Path       string `json:"path"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Path) == "" {
+		writeErr(w, http.StatusBadRequest, "缺少文件路径")
+		return
+	}
+	cl, ok := s.ftpClient(w, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	if sz, err := cl.Size(req.Path); err == nil && sz > 5<<20 {
+		writeErr(w, http.StatusRequestEntityTooLarge, "文件超过 5MB，请下载后编辑")
+		return
+	}
+	rc, err := cl.Retr(req.Path)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, ftpx.FriendlyErr(err))
+		return
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, 5<<20+1))
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, ftpx.FriendlyErr(err))
+		return
+	}
+	if len(data) > 5<<20 {
+		writeErr(w, http.StatusRequestEntityTooLarge, "文件超过 5MB，请下载后编辑")
+		return
+	}
+	enc := "utf8"
+	if !utf8.Valid(data) {
+		if out, derr := simplifiedchinese.GBK.NewDecoder().Bytes(data); derr == nil {
+			data, enc = out, "gbk"
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": req.Path, "content": string(data), "encoding": enc, "size": len(data)})
+}
+
+// ftpWrite 保存文本文件内容；encoding=gbk 时按 GBK 回写。
+func (s *Server) ftpWrite(w http.ResponseWriter, r *http.Request) {
+	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	var req struct {
+		Path       string `json:"path"`
+		Content    string `json:"content"`
+		Encoding   string `json:"encoding"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Path) == "" {
+		writeErr(w, http.StatusBadRequest, "缺少文件路径")
+		return
+	}
+	if len(req.Content) > 5<<20 {
+		writeErr(w, http.StatusRequestEntityTooLarge, "内容超过 5MB，请下载后编辑")
+		return
+	}
+	data := []byte(req.Content)
+	if req.Encoding == "gbk" {
+		out, err := simplifiedchinese.GBK.NewEncoder().Bytes(data)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "GBK 编码失败："+err.Error())
+			return
+		}
+		data = out
+	}
+	cl, ok := s.ftpClient(w, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	if err := cl.Stor(req.Path, strings.NewReader(string(data))); err != nil {
+		writeErr(w, http.StatusBadGateway, ftpx.FriendlyErr(err))
+		return
+	}
+	s.log(r.Context(), "host.file.write", "host", h.ID, req.Path, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": req.Path, "encoding": req.Encoding})
 }

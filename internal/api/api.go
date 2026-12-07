@@ -130,6 +130,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/docker/pull", s.dockerPull)
 		r.Post("/hosts/{id}/docker/volumes", s.dockerVolumeOp)
 		r.Post("/hosts/{id}/docker/networks", s.dockerNetworkOp)
+		r.Post("/hosts/{id}/ftp/read", s.ftpRead)
+		r.Post("/hosts/{id}/ftp/write", s.ftpWrite)
 		r.Post("/hosts/{id}/ftp/list", s.ftpList)
 		r.Post("/hosts/{id}/ftp/upload", s.ftpUpload)
 		r.Get("/hosts/{id}/ftp/download", s.ftpDownload)

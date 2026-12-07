@@ -430,21 +430,27 @@ function updateHostTabGating(id, host) {
   });
 }
 async function viewHost(id, tab) {
-  tab = tab || '';
-  if (!HOST_TABS.some(([k]) => k === tab)) tab = '';
-  const tabName = (HOST_TABS.find(([k]) => k === tab) || HOST_TABS[0])[1];
   const [host, deps] = await Promise.all([api('/hosts/' + id), api('/deployments?hostId=' + encodeURIComponent(id)).catch(() => [])]);
+  const isFTP = host.protocol === 'ftp' || host.protocol === 'ftps';
+  const tabs = isFTP ? HOST_TABS.filter(([k]) => k === 'files') : HOST_TABS;
+  tab = tab || '';
+  if (isFTP) tab = 'files';
+  else if (!tabs.some(([k]) => k === tab)) tab = '';
+  const tabName = (tabs.find(([k]) => k === tab) || tabs[0])[1];
   S.hosts = await api('/hosts');
   setCrumb(`<a href="#/hosts">主机</a> / <a href="#/hosts/${id}">${esc(host.alias)}</a>${tab ? ' / <b>' + tabName + '</b>' : ''}`);
-  const topActs = tab
+  let topActs;
+  if (isFTP) {
+    topActs = `<button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;
+  } else topActs = tab
     ? `<button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn" data-act="rebootHost" data-id="${id}">重启</button><button class="btn" data-act="bootstrap" data-id="${id}">部署基础环境</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`
     : `<button class="btn" data-act="refreshHost" data-id="${id}">刷新</button><button class="btn" data-act="hostInfo" data-id="${id}">采集系统信息</button><button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn" data-act="rebootHost" data-id="${id}">重启</button><button class="btn" data-act="bootstrap" data-id="${id}">部署基础环境</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;
   setTopActions(topActs);
-  const nav = HOST_TABS.map(([k, name, ico]) => `<a href="#/hosts/${id}${k ? '/' + k : ''}" data-tab="${k}" class="${k === tab ? 'on' : ''}"><span class="ico">${ico}</span>${name}</a>`).join('');
+  const nav = tabs.map(([k, name, ico]) => `<a href="#/hosts/${id}${k ? '/' + k : ''}" data-tab="${k}" class="${k === tab ? 'on' : ''}"><span class="ico">${ico}</span>${name}</a>`).join('');
   $('#view').innerHTML = `
     <div class="page-head">
       <div><h1 class="page-title">${esc(host.alias)}</h1>
-        <div class="page-sub"><span class="mono copy" data-copy="${esc(host.ip)}" title="点击复制">${esc(host.ip)}</span>${host.region ? ' · ' + (host.countryCode ? flagEmoji(host.countryCode) + ' ' : '') + esc(host.region) : ''}<span class="auth-sub"> · 认证 ${host.authType === 'key' ? 'SSH 私钥' : '密码'} · </span><span class="mono">${esc(host.username)}</span>${host.port === 22 ? '' : ' · 端口 ' + host.port}</div></div>
+        <div class="page-sub"><span class="mono copy" data-copy="${esc(host.ip)}" title="点击复制">${esc(host.ip)}</span>${host.region ? ' · ' + (host.countryCode ? flagEmoji(host.countryCode) + ' ' : '') + esc(host.region) : ''}<span class="auth-sub"> · ${isFTP ? (host.protocol === 'ftps' ? 'FTPS' : 'FTP') : '认证 ' + (host.authType === 'key' ? 'SSH 私钥' : '密码')} · </span><span class="mono">${esc(host.username)}</span>${host.port === 22 ? '' : ' · 端口 ' + host.port}</div></div>
     </div>
     <div class="host-layout">
       <aside class="host-nav">
@@ -454,8 +460,10 @@ async function viewHost(id, tab) {
       <div class="host-main" id="hostMain"></div>
     </div>`;
   updateSideStats();
-  updateHostTabGating(id, host);
-  if (!S.infoCache[id]) { loadHostInfo(id, false, true).catch(() => {}); }
+  if (!isFTP) {
+    updateHostTabGating(id, host);
+    if (!S.infoCache[id]) { loadHostInfo(id, false, true).catch(() => {}); }
+  }
   const main = $('#hostMain');
   if (!tab) {
     const depRows = (deps || []).map((d) => `<div class="list-row">
@@ -486,7 +494,8 @@ async function viewHost(id, tab) {
   } else if (tab === 'disks') {
     await openDisks(id, main);
   } else if (tab === 'files') {
-    await openFiles(id, main);
+    if (host.protocol === 'ftp' || host.protocol === 'ftps') await openFTPFiles(id, main);
+    else await openFiles(id, main);
   } else if (tab === 'containers') {
     await openDocker(id, main);
   } else if (tab === 'sites') {
@@ -1391,7 +1400,8 @@ async function viewDeploy(pkgName, hostId) {
   if (!pkg) { setCrumb('<b>应用市场</b>'); $('#view').innerHTML = '<div class="empty">应用包不存在</div>'; return; }
   setCrumb(`<a href="#/apps">应用市场</a> / <b>部署 ${esc(pkg.title)}</b>`);
   setTopActions('');
-  const hostOpts = hosts.map((h) => `<option value="${h.id}" ${h.id === hostId ? 'selected' : ''}>${esc(h.alias)} · ${esc(h.ip)}</option>`).join('');
+  const sshHosts = hosts.filter((h) => (h.protocol || 'ssh') === 'ssh');
+  const hostOpts = sshHosts.map((h) => `<option value="${h.id}" ${h.id === hostId ? 'selected' : ''}>${esc(h.alias)} · ${esc(h.ip)}</option>`).join('');
   const pparams = (pkg.params || []).filter((p) => !p.hidden).map((p) => {
     const help = p.help ? `<div class="small muted" style="margin-top:3px">${esc(p.help)}</div>` : '';
     const def = p.secret ? '' : (p.default || '');
@@ -1404,7 +1414,7 @@ async function viewDeploy(pkgName, hostId) {
       <div class="page-sub">${esc(pkg.description || '')}</div></div></div>
     <div class="steps"><div class="step on"><span class="n">1</span>选择目标</div><div class="step-line"></div>
       <div class="step"><span class="n">2</span>填写参数</div><div class="step-line"></div><div class="step"><span class="n">3</span>执行部署</div></div>
-    ${hosts.length ? '' : `<div class="card" style="margin-bottom:16px"><div class="card-body small muted">还没有主机，<a href="#/hosts">先添加主机</a>。</div></div>`}
+    ${sshHosts.length ? '' : `<div class="card" style="margin-bottom:16px"><div class="card-body small muted">没有可用的 SSH 主机（FTP 主机仅做文件管理），<a href="#/hosts">先添加主机</a>。</div></div>`}
     <div class="${(pkg.params || []).length ? 'grid2 stack' : 'stack'}">
       <div class="card"><div class="card-head"><h3>目标与访问</h3></div><div class="card-body">
         <label>目标 VPS</label>
@@ -1735,18 +1745,25 @@ async function addHostDialog(host) {
   S.keys = keys;
   const keyOpts = keys.map((k) => `<option value="${k.id}" ${host && host.keyId === k.id ? 'selected' : ''}>${esc(k.name)} ${k.hasPassphrase ? '(带密码)' : ''}</option>`).join('');
   const isEdit = !!host;
-  const h = host || { port: 22, username: 'root', authType: 'key', alias: '', ip: '' };
+  const h = host || { port: 22, protocol: 'ssh', username: 'root', authType: 'key', alias: '', ip: '' };
+  const proto0 = h.protocol || 'ssh';
+  const ftp0 = proto0 === 'ftp' || proto0 === 'ftps';
   const mask = openModal({
     title: isEdit ? '编辑主机' : '添加主机',
     wide: true,
     body: `<div class="form-grid">
       <div><label>别名</label><input id="hAlias" value="${esc(h.alias)}" placeholder="香港-01"></div>
       <div><label>IP / 域名</label><input id="hIp" value="${esc(h.ip)}" placeholder="1.2.3.4"></div>
-      <div><label>SSH 端口</label><input id="hPort" type="number" value="${h.port || 22}"></div>
-      <div><label>用户名</label><input id="hUser" value="${esc(h.username || 'root')}"></div>
+      <div><label>协议</label><select id="hProto">
+        <option value="ssh" ${proto0 === 'ssh' ? 'selected' : ''}>SSH（运维 / 文件）</option>
+        <option value="ftp" ${proto0 === 'ftp' ? 'selected' : ''}>FTP（仅文件管理）</option>
+        <option value="ftps" ${proto0 === 'ftps' ? 'selected' : ''}>FTPS（显式 TLS）</option>
+      </select></div>
+      <div><label id="portLabel">${ftp0 ? 'FTP 端口' : 'SSH 端口'}</label><input id="hPort" type="number" value="${h.port || (ftp0 ? 21 : 22)}"></div>
+      <div><label>用户名</label><input id="hUser" value="${esc(h.username || (ftp0 ? 'anonymous' : 'root'))}" placeholder="${ftp0 ? 'anonymous' : 'root'}"></div>
       <div><label>地区（可选）</label><input id="hRegion" value="${esc(h.region || '')}" placeholder="留空自动解析，如 香港"></div>
       <div><label>国家代码</label><input id="hCC" maxlength="2" value="${esc(h.countryCode || '')}" placeholder="HK（国旗用，可留空）"></div>
-      <div class="full"><label>认证方式</label>
+      <div class="full" id="authWrap"><label>认证方式</label>
         <select id="hAuth">
           <option value="key" ${h.authType === 'key' ? 'selected' : ''}>密钥认证</option>
           <option value="password" ${h.authType === 'password' ? 'selected' : ''}>密码认证</option>
@@ -1759,18 +1776,36 @@ async function addHostDialog(host) {
     footer: `<button class="btn" data-close>取消</button><button class="btn pri" id="saveHost">${isEdit ? '保存' : '添加'}</button>`,
   });
   const syncAuth = () => {
-    const v = $('#hAuth').value;
-    $('#keyRow').hidden = v !== 'key';
-    $('#pwdRow').hidden = v !== 'password';
+    const proto = $('#hProto').value;
+    const ftp = proto !== 'ssh';
+    $('#portLabel').textContent = ftp ? 'FTP 端口' : 'SSH 端口';
+    $('#hPort').placeholder = ftp ? '21' : '22';
+    $('#authWrap').hidden = ftp;
+    if (ftp) {
+      $('#keyRow').hidden = true;
+      $('#pwdRow').hidden = false;
+      $('#hUser').placeholder = 'anonymous';
+      $('#hPwd').placeholder = isEdit ? '留空表示不修改' : 'FTP 登录密码';
+      if ($('#hPort').value === '22') $('#hPort').value = '21';
+      if ($('#hUser').value === 'root') $('#hUser').value = '';
+    } else {
+      const v = $('#hAuth').value;
+      $('#keyRow').hidden = v !== 'key';
+      $('#pwdRow').hidden = v !== 'password';
+      $('#hUser').placeholder = 'root';
+      $('#hPwd').placeholder = isEdit ? '留空表示不修改' : 'SSH 登录密码';
+    }
   };
+  $('#hProto').onchange = syncAuth;
   $('#hAuth').onchange = syncAuth; syncAuth();
   $('#saveHost').onclick = async () => {
     const body = {
       alias: $('#hAlias').value.trim(),
       ip: $('#hIp').value.trim(),
-      port: Number($('#hPort').value || 22),
+      protocol: $('#hProto').value,
+      port: Number($('#hPort').value || ($('#hProto').value === 'ssh' ? 22 : 21)),
       username: $('#hUser').value.trim(),
-      authType: $('#hAuth').value,
+      authType: $('#hProto').value === 'ssh' ? $('#hAuth').value : 'password',
       keyId: $('#hKey') ? $('#hKey').value : '',
       password: $('#hPwd') ? $('#hPwd').value : '',
       region: $('#hRegion') ? $('#hRegion').value.trim() : '',
@@ -2426,6 +2461,85 @@ async function openDisks(hostId, mount) {
   });
 
   await refresh();
+}
+
+async function openFTPFiles(hostId, mount) {
+  const host = (S.hosts || []).find((x) => x.id === hostId) || await api('/hosts/' + hostId);
+  const main = mount || $('#hostMain');
+  if (!main) return;
+  const proto = host.protocol === 'ftps' ? 'FTPS' : 'FTP';
+  let cur = '/';
+  const bind = () => {
+    main.querySelectorAll('[data-ftp-enter]').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); paint(a.dataset.ftpEnter); }));
+    const upBtn = main.querySelector('[data-ftp-up]');
+    if (upBtn) upBtn.onclick = () => {
+      const parts = cur.split('/').filter(Boolean); parts.pop();
+      paint('/' + parts.join('/'));
+    };
+    main.querySelector('[data-ftp-refresh]').onclick = () => paint(cur, true);
+    main.querySelector('[data-ftp-mkdir]').onclick = async () => {
+      const name = await askModal({ title: '新建文件夹', label: '文件夹名称', value: '', okText: '创建' });
+      if (!name) return;
+      try { await api(`/hosts/${hostId}/ftp/mkdir`, { method: 'POST', body: { path: (cur === '/' ? '' : cur) + '/' + name } }); toast('已创建', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
+    };
+    main.querySelectorAll('[data-ftp-dl]').forEach((b) => (b.onclick = () => {
+      const a = document.createElement('a');
+      a.href = `/api/hosts/${hostId}/ftp/download?token=${encodeURIComponent(S.token)}&path=${encodeURIComponent(b.dataset.ftpDl)}`;
+      document.body.appendChild(a); a.click(); a.remove();
+    }));
+    main.querySelectorAll('[data-ftp-del]').forEach((b) => (b.onclick = async () => {
+      const ok = await confirmModal('删除', `确定删除 <b>${esc(b.dataset.ftpDel)}</b>？`, '删除', true);
+      if (!ok) return;
+      try { await api(`/hosts/${hostId}/ftp/rm`, { method: 'POST', body: { path: b.dataset.ftpDel, type: b.dataset.type } }); toast('已删除', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
+    }));
+    main.querySelectorAll('[data-ftp-rename]').forEach((b) => (b.onclick = async () => {
+      const name = await askModal({ title: '重命名', label: '新名称', value: b.dataset.name || '', okText: '保存' });
+      if (!name) return;
+      const p = b.dataset.ftpRename;
+      const dir = p.slice(0, p.lastIndexOf('/')) || '/';
+      try { await api(`/hosts/${hostId}/ftp/rename`, { method: 'POST', body: { from: p, to: (dir === '/' ? '' : dir) + '/' + name } }); toast('已重命名', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
+    }));
+    const up = main.querySelector('[data-ftp-upload]');
+    if (up) up.onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.multiple = true;
+      inp.onchange = async () => {
+        for (const f of Array.from(inp.files || [])) {
+          const fd = new FormData(); fd.append('dir', cur); fd.append('file', f, f.name);
+          try {
+            const res = await fetch(`/api/hosts/${hostId}/ftp/upload`, { method: 'POST', headers: { 'X-OpsBox-Token': S.token }, body: fd });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || '上传失败');
+          } catch (e) { toast(f.name + '：' + e.message, 'bad'); }
+        }
+        toast('上传完成', 'ok'); paint(cur, true);
+      };
+      inp.click();
+    };
+  };
+  const paint = async (p, silent) => {
+    let r;
+    try { r = await api(`/hosts/${hostId}/ftp/list`, { method: 'POST', body: { path: p } }); }
+    catch (e) { if (!silent) toast('读取目录失败：' + e.message, 'bad'); return; }
+    cur = r.path || p || '/';
+    const rows = (r.entries || []).map((e) => {
+      const isDir = e.type === 'dir';
+      return `<tr><td>${isDir ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}">📁 ${esc(e.name)}</a>` : esc(e.name)}</td>
+        <td class="mono small">${isDir ? '目录' : fmtSize(e.size)}</td>
+        <td class="mono small">${esc(e.perm || '')}</td>
+        <td class="mono small">${e.modTime ? new Date(e.modTime * 1000).toLocaleString() : ''}</td>
+        <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}">下载</button> `}<button class="btn sm" data-ftp-rename="${esc(e.path)}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-type="${e.type}">删除</button></td></tr>`;
+    }).join('');
+    main.innerHTML = `<div class="card"><div class="card-head"><h3>文件管理 · ${proto}</h3>
+      <div class="row-actions"><button class="btn" data-ftp-up>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>
+      <div class="card-body"><div class="pathline mono small" style="margin-bottom:8px">${esc(cur)}</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>名称</th><th>大小</th><th>权限</th><th>修改时间</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="muted">空目录</td></tr>'}</tbody></table></div>
+        <div class="small muted" style="margin-top:8px">${proto} 主机仅支持文件浏览、上传、下载、重命名、删除；SSH 专属模块已对 FTP 主机隐藏。</div></div></div>`;
+    bind();
+  };
+  main.innerHTML = '<div class="card"><div class="card-body muted small">正在读取 FTP 目录…</div></div>';
+  await paint('');
 }
 
 async function openFiles(hostId, mount) {

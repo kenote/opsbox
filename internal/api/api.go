@@ -130,6 +130,12 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/docker/pull", s.dockerPull)
 		r.Post("/hosts/{id}/docker/volumes", s.dockerVolumeOp)
 		r.Post("/hosts/{id}/docker/networks", s.dockerNetworkOp)
+		r.Post("/hosts/{id}/ftp/list", s.ftpList)
+		r.Post("/hosts/{id}/ftp/upload", s.ftpUpload)
+		r.Get("/hosts/{id}/ftp/download", s.ftpDownload)
+		r.Post("/hosts/{id}/ftp/mkdir", s.ftpMkdir)
+		r.Post("/hosts/{id}/ftp/rm", s.ftpRm)
+		r.Post("/hosts/{id}/ftp/rename", s.ftpRename)
 		r.Get("/hosts/{id}/files/download", s.downloadFile)
 		r.Get("/hosts/{id}/files/stat", s.statFile)
 		r.Post("/hosts/{id}/files/list", s.hostFiles)
@@ -226,6 +232,7 @@ type hostReq struct {
 	Alias       string `json:"alias"`
 	IP          string `json:"ip"`
 	Port        int    `json:"port"`
+	Protocol    string `json:"protocol"`
 	Username    string `json:"username"`
 	AuthType    string `json:"authType"`
 	KeyID       string `json:"keyId"`
@@ -262,13 +269,30 @@ func (s *Server) createHost(w http.ResponseWriter, r *http.Request) {
 	if req.Alias == "" {
 		req.Alias = req.IP
 	}
+	if req.Protocol != "ftp" && req.Protocol != "ftps" {
+		req.Protocol = "ssh"
+	}
 	if req.Port <= 0 || req.Port > 65535 {
-		req.Port = 22
+		if req.Protocol == "ssh" {
+			req.Port = 22
+		} else {
+			req.Port = 21
+		}
 	}
 	if req.Username == "" {
-		req.Username = "root"
+		if req.Protocol == "ssh" {
+			req.Username = "root"
+		} else {
+			req.Username = "anonymous"
+		}
 	}
-	if req.AuthType != "password" {
+	if req.Protocol != "ssh" {
+		if req.Password == "" && req.Username != "anonymous" {
+			writeErr(w, http.StatusBadRequest, "FTP 主机需要填写密码")
+			return
+		}
+		req.AuthType = "password"
+	} else if req.AuthType != "password" {
 		req.AuthType = "key"
 	}
 	if req.AuthType == "key" {
@@ -284,7 +308,7 @@ func (s *Server) createHost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "密码认证需要填写密码")
 		return
 	}
-	h := &store.Host{Alias: req.Alias, IP: req.IP, Port: req.Port, Username: req.Username, AuthType: req.AuthType, KeyID: req.KeyID}
+	h := &store.Host{Alias: req.Alias, IP: req.IP, Port: req.Port, Protocol: req.Protocol, Username: req.Username, AuthType: req.AuthType, KeyID: req.KeyID}
 	if req.AuthType == "password" {
 		enc, err := s.Store.Encrypt(req.Password)
 		if err != nil {
@@ -332,8 +356,17 @@ func (s *Server) updateHost(w http.ResponseWriter, r *http.Request) {
 	if req.Username != "" {
 		h.Username = req.Username
 	}
+	if req.Protocol == "ftp" || req.Protocol == "ftps" || req.Protocol == "ssh" {
+		h.Protocol = req.Protocol
+	}
 	if req.Port > 0 {
 		h.Port = req.Port
+	} else if req.Protocol != "" && h.Port == 0 {
+		if h.Protocol == "ssh" {
+			h.Port = 22
+		} else {
+			h.Port = 21
+		}
 	}
 	if req.KeyID != "" {
 		h.KeyID = req.KeyID
@@ -395,6 +428,19 @@ func (s *Server) testHost(w http.ResponseWriter, r *http.Request) {
 	}
 	var req hostReq
 	_ = decodeJSON(r, &req)
+
+	if h.Protocol != "" && h.Protocol != "ssh" {
+		res := s.testFTPHost(r, h, req.Passphrase)
+		h.Status = "failed"
+		if res.OK {
+			h.Status = "ok"
+			h.LastSeenAt = time.Now().Unix()
+		}
+		_ = s.Store.SaveHost(r.Context(), h)
+		s.log(r.Context(), "host.test", "host", h.ID, res.Error, statusText(res.OK), time.Since(start).Milliseconds())
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
 
 	target, err := s.target(r.Context(), h, req.Passphrase)
 	if err != nil {
@@ -516,6 +562,9 @@ func (s *Server) hostInfo(w http.ResponseWriter, r *http.Request) {
 
 // target 把主机记录转换成 SSH 连接参数。
 func (s *Server) target(ctx context.Context, h *store.Host, passphrase string) (sshx.Target, error) {
+	if h.Protocol != "" && h.Protocol != "ssh" {
+		return sshx.Target{}, errors.New("FTP 主机仅支持文件管理，不支持 SSH 相关操作")
+	}
 	t := sshx.Target{
 		IP: h.IP, Port: h.Port, Username: h.Username, AuthType: h.AuthType,
 		HostKeyFP: h.HostKeyFP, Passphrase: passphrase,

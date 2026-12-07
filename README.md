@@ -13,7 +13,7 @@ A single-user ops tool that runs on your own machine: it reads SSH keys that alr
 
 | Module | Capabilities |
 | --- | --- |
-| Hosts | CRUD, password or SSH-key auth, host-key TOFU verification, connection test (TCP → auth → exec with per-stage timing); SSH through system proxy / env vars / SOCKS5 / HTTP proxy |
+| Hosts | CRUD for SSH and FTP/FTPS hosts; password or SSH-key auth, host-key TOFU verification, connection test; SSH through system proxy / env vars / SOCKS5 / HTTP proxy. FTP hosts get a dedicated file manager (browse / upload / download / rename / delete) |
 | System info | One SSH session collects OS / CPU / memory / disks / network / Docker / Caddy / UFW / time and hostname; tolerant of minimal systems |
 | Base environment | One-click install of Docker + Compose, Caddy, UFW and common tools (unzip/zip/tar/rsync) on Ubuntu/Debian; idempotent with live logs |
 | App marketplace | Built-in Gitea, WireGuard, Hermes Agent, OpenMausBot and Shiqu; custom packages can be edited / imported / exported / deleted |

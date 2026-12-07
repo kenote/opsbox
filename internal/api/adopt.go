@@ -137,6 +137,7 @@ type dockerInspect struct {
 			MaximumRetryCount int    `json:"MaximumRetryCount"`
 		} `json:"RestartPolicy"`
 		NetworkMode string `json:"NetworkMode"`
+		PidMode     string `json:"PidMode"`
 	} `json:"HostConfig"`
 	Mounts []struct {
 		Type        string `json:"Type"`
@@ -159,6 +160,7 @@ type composeService struct {
 	Volumes       []string          `yaml:"volumes,omitempty"`
 	Labels        map[string]string `yaml:"labels,omitempty"`
 	NetworkMode   string            `yaml:"network_mode,omitempty"`
+	Pid           string            `yaml:"pid,omitempty"`
 	Networks      []string          `yaml:"networks,omitempty"`
 }
 
@@ -275,6 +277,9 @@ func buildCompose(raw, serviceName string, masked bool) (*composeFile, *dockerIn
 		warnings = append(warnings, "环境变量里包含疑似密钥，接管后会写入 0600 的 compose 文件")
 	}
 
+	if d.HostConfig.PidMode != "" {
+		svc.Pid = d.HostConfig.PidMode
+	}
 	mode := d.HostConfig.NetworkMode
 	networkMode := ""
 	networks := map[string]composeNetwork{}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -60,15 +61,65 @@ func (s *Server) testFTPHost(r *http.Request, h *store.Host, passphrase string) 
 	return res
 }
 
-// ftpList 列出远端目录（FTP）。
-func (s *Server) ftpList(w http.ResponseWriter, r *http.Request) {
+// b64str 把服务器原始路径编码给前端（避免 GBK 字节在 JSON 中被破坏）。
+func b64str(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+func b64dec(s string) string {
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// pathOrRaw 优先使用 base64 原始路径，其次展示路径。
+func pathOrRaw(raw, fallback string) string {
+	if v := b64dec(raw); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// displayName 把服务器原始文件名/路径转成可展示的 UTF-8。
+func displayName(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	if out, err := simplifiedchinese.GBK.NewDecoder().String(s); err == nil {
+		return out
+	}
+	return strings.ToValidUTF8(s, "?")
+}
+
+// encodeLike 按参考路径的编码方式编码新名称。
+func encodeLike(likeRaw, name string) string {
+	if utf8.ValidString(likeRaw) {
+		return name
+	}
+	if out, err := simplifiedchinese.GBK.NewEncoder().String(name); err == nil {
+		return out
+	}
+	return name
+}
+
+func (s *Server) ftpHost(w http.ResponseWriter, r *http.Request) (*store.Host, bool) {
 	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "主机不存在")
+		return nil, false
+	}
+	return h, true
+}
+
+// ftpList 列出目录：raw 为服务器原始目录（base64），path 为展示路径。
+func (s *Server) ftpList(w http.ResponseWriter, r *http.Request) {
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
 		Path       string `json:"path"`
+		Raw        string `json:"raw"`
 		Passphrase string `json:"passphrase"`
 	}
 	_ = decodeJSON(r, &req)
@@ -78,26 +129,34 @@ func (s *Server) ftpList(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cl.Close()
 	home, _ := cl.Pwd()
-	p := strings.TrimSpace(req.Path)
-	if p == "" {
-		p = home
+	rawDir := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	if rawDir == "" {
+		rawDir = home
 	}
-	if p == "" {
-		p = "/"
+	if rawDir == "" {
+		rawDir = "/"
 	}
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
+	if !strings.HasPrefix(rawDir, "/") {
+		rawDir = "/" + rawDir
 	}
-	entries, err := cl.List(p)
+	displayDir := req.Path
+	if displayDir == "" || req.Raw == "" {
+		displayDir = displayName(rawDir)
+	}
+	entries, err := cl.List(rawDir)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "读取目录失败："+ftpx.FriendlyErr(err))
 		return
 	}
 	out := make([]fileEntry, 0, len(entries))
 	for _, e := range entries {
+		rawName := e.RawName
+		if rawName == "" {
+			rawName = e.Name
+		}
 		out = append(out, fileEntry{
-			Name: e.Name, Path: path.Join(p, e.Name), Type: e.Type,
-			Size: e.Size, Mode: e.Mode, Perm: e.Perm, ModTime: e.ModTime,
+			Name: e.Name, Path: path.Join(displayDir, e.Name), Raw: b64str(path.Join(rawDir, rawName)),
+			Type: e.Type, Size: e.Size, Mode: e.Mode, Perm: e.Perm, ModTime: e.ModTime,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -106,14 +165,17 @@ func (s *Server) ftpList(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"path": p, "home": home, "entries": out})
+	parentRaw := path.Dir(rawDir)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path": displayDir, "raw": b64str(rawDir), "home": displayName(home),
+		"parentPath": displayName(parentRaw), "parentRaw": b64str(parentRaw), "entries": out,
+	})
 }
 
-// ftpUpload 上传文件（multipart，多文件）。
+// ftpUpload 上传文件（multipart，多文件），dir/dirRaw 为目标目录。
 func (s *Server) ftpUpload(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
@@ -121,7 +183,7 @@ func (s *Server) ftpUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "读取上传内容失败："+err.Error())
 		return
 	}
-	dir := strings.TrimSpace(r.FormValue("dir"))
+	dir := pathOrRaw(r.FormValue("dirRaw"), strings.TrimSpace(r.FormValue("dir")))
 	if !strings.HasPrefix(dir, "/") {
 		writeErr(w, http.StatusBadRequest, "目录必须是绝对路径")
 		return
@@ -143,31 +205,31 @@ func (s *Server) ftpUpload(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "文件名不合法")
 			return
 		}
+		target := path.Join(dir, encodeLike(dir, base))
 		src, err := fh.Open()
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "打开上传文件失败")
 			return
 		}
-		err = cl.Stor(path.Join(dir, base), src)
+		err = cl.Stor(target, src)
 		src.Close()
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "上传失败：" + ftpx.FriendlyErr(err), "saved": saved})
 			return
 		}
-		saved = append(saved, path.Join(dir, base))
+		saved = append(saved, displayName(target))
 	}
 	s.log(r.Context(), "host.file.upload", "host", h.ID, strings.Join(saved, ", "), "ok", 0)
 	writeJSON(w, http.StatusOK, map[string]any{"saved": saved})
 }
 
-// ftpDownload 下载远端文件。
+// ftpDownload 下载远端文件（raw 优先）。
 func (s *Server) ftpDownload(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
-	p := strings.TrimSpace(r.URL.Query().Get("path"))
+	p := pathOrRaw(r.URL.Query().Get("raw"), strings.TrimSpace(r.URL.Query().Get("path")))
 	if !strings.HasPrefix(p, "/") {
 		writeErr(w, http.StatusBadRequest, "路径必须是绝对路径")
 		return
@@ -187,28 +249,28 @@ func (s *Server) ftpDownload(w http.ResponseWriter, r *http.Request) {
 	if size > 0 {
 		w.Header().Set("Content-Length", fmt.Sprintf("%d", size))
 	}
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", path.Base(p)))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", path.Base(displayName(p))))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = io.Copy(w, rc)
 }
 
-// ftpMkdir 新建目录。
+// ftpMkdir 在指定目录下新建文件夹。
 func (s *Server) ftpMkdir(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
-		Path       string `json:"path"`
-		Passphrase string `json:"passphrase"`
+		Path, Raw, Name, Passphrase string
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !strings.HasPrefix(req.Path, "/") {
-		writeErr(w, http.StatusBadRequest, "路径必须是绝对路径")
+	dir := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	name := strings.TrimSpace(req.Name)
+	if dir == "" || name == "" || name == "." || name == ".." {
+		writeErr(w, http.StatusBadRequest, "目录或名称为空")
 		return
 	}
 	cl, ok := s.ftpClient(w, h, req.Passphrase)
@@ -216,31 +278,30 @@ func (s *Server) ftpMkdir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cl.Close()
-	if err := cl.Mkdir(req.Path); err != nil {
+	target := path.Join(dir, encodeLike(dir, name))
+	if err := cl.Mkdir(target); err != nil {
 		writeErr(w, http.StatusBadGateway, "创建目录失败："+ftpx.FriendlyErr(err))
 		return
 	}
-	s.log(r.Context(), "host.file.mkdir", "host", h.ID, req.Path, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"path": req.Path})
+	s.log(r.Context(), "host.file.mkdir", "host", h.ID, displayName(target), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(target), "raw": b64str(target)})
 }
 
-// ftpRm 删除文件或目录。
+// ftpRm 删除文件或目录（raw 优先）。
 func (s *Server) ftpRm(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
-		Path       string `json:"path"`
-		Type       string `json:"type"`
-		Passphrase string `json:"passphrase"`
+		Path, Raw, Type, Passphrase string
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.Path == "" || req.Path == "/" {
+	p := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	if p == "" || p == "/" {
 		writeErr(w, http.StatusBadRequest, "不能删除根目录")
 		return
 	}
@@ -251,35 +312,67 @@ func (s *Server) ftpRm(w http.ResponseWriter, r *http.Request) {
 	defer cl.Close()
 	var derr error
 	if req.Type == "dir" {
-		derr = cl.RemoveDir(req.Path)
+		derr = cl.RemoveDir(p)
 	} else {
-		derr = cl.Remove(req.Path)
+		derr = cl.Remove(p)
 	}
 	if derr != nil {
 		writeErr(w, http.StatusBadGateway, "删除失败："+ftpx.FriendlyErr(derr))
 		return
 	}
-	s.log(r.Context(), "host.file.rm", "host", h.ID, req.Path, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"removed": req.Path})
+	s.log(r.Context(), "host.file.rm", "host", h.ID, displayName(p), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"removed": displayName(p)})
 }
 
-// ftpRename 重命名/移动。
+// ftpRename 重命名（raw/path 指向原文件，name 为新名称）。
 func (s *Server) ftpRename(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
-		From       string `json:"from"`
-		To         string `json:"to"`
-		Passphrase string `json:"passphrase"`
+		Path, Raw, Name, Passphrase string
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !strings.HasPrefix(req.From, "/") || !strings.HasPrefix(req.To, "/") {
+	from := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	name := strings.TrimSpace(req.Name)
+	if !strings.HasPrefix(from, "/") || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
+		writeErr(w, http.StatusBadRequest, "路径或名称不合法")
+		return
+	}
+	dir := path.Dir(from)
+	to := path.Join(dir, encodeLike(dir, name))
+	cl, ok := s.ftpClient(w, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	if err := cl.Rename(from, to); err != nil {
+		writeErr(w, http.StatusBadGateway, "重命名失败："+ftpx.FriendlyErr(err))
+		return
+	}
+	s.log(r.Context(), "host.file.rename", "host", h.ID, displayName(from)+" → "+displayName(to), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(to), "raw": b64str(to)})
+}
+
+// ftpRead 读取文本文件内容，非 UTF-8 时按 GBK 解码并返回原编码。
+func (s *Server) ftpRead(w http.ResponseWriter, r *http.Request) {
+	h, ok := s.ftpHost(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Path, Raw, Passphrase string
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	p := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	if !strings.HasPrefix(p, "/") {
 		writeErr(w, http.StatusBadRequest, "路径必须是绝对路径")
 		return
 	}
@@ -288,101 +381,70 @@ func (s *Server) ftpRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cl.Close()
-	if err := cl.Rename(req.From, req.To); err != nil {
-		writeErr(w, http.StatusBadGateway, "重命名失败："+ftpx.FriendlyErr(err))
-		return
-	}
-	s.log(r.Context(), "host.file.rename", "host", h.ID, req.From+" → "+req.To, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"path": req.To})
-}
-
-// ftpRead 读取文本文件内容，非 UTF-8 时按 GBK 解码并返回原编码。
-func (s *Server) ftpRead(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	rc, err := cl.Retr(p)
 	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+		writeErr(w, http.StatusBadGateway, "读取失败："+ftpx.FriendlyErr(err))
 		return
 	}
-	var req struct {
-		Path       string `json:"path"`
-		Passphrase string `json:"passphrase"`
-	}
-	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Path) == "" {
-		writeErr(w, http.StatusBadRequest, "缺少文件路径")
-		return
-	}
-	cl, ok := s.ftpClient(w, h, req.Passphrase)
-	if !ok {
-		return
-	}
-	defer cl.Close()
-	if sz, err := cl.Size(req.Path); err == nil && sz > 5<<20 {
-		writeErr(w, http.StatusRequestEntityTooLarge, "文件超过 5MB，请下载后编辑")
-		return
-	}
-	rc, err := cl.Retr(req.Path)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, ftpx.FriendlyErr(err))
-		return
-	}
-	defer rc.Close()
 	data, err := io.ReadAll(io.LimitReader(rc, 5<<20+1))
+	rc.Close()
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, ftpx.FriendlyErr(err))
+		writeErr(w, http.StatusBadGateway, "读取失败："+err.Error())
 		return
 	}
 	if len(data) > 5<<20 {
-		writeErr(w, http.StatusRequestEntityTooLarge, "文件超过 5MB，请下载后编辑")
+		writeErr(w, http.StatusBadRequest, "文件超过 5 MB，无法在线编辑")
 		return
 	}
 	enc := "utf8"
 	if !utf8.Valid(data) {
-		if out, derr := simplifiedchinese.GBK.NewDecoder().Bytes(data); derr == nil {
-			data, enc = out, "gbk"
+		enc = "gbk"
+	}
+	out := string(data)
+	if enc == "gbk" {
+		if dec, err := simplifiedchinese.GBK.NewDecoder().Bytes(data); err == nil {
+			out = string(dec)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": req.Path, "content": string(data), "encoding": enc, "size": len(data)})
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(p), "content": out, "encoding": enc, "size": len(data)})
 }
 
-// ftpWrite 保存文本文件内容；encoding=gbk 时按 GBK 回写。
+// ftpWrite 保存文本文件（按 encoding 原编码回写）。
 func (s *Server) ftpWrite(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "主机不存在")
+	h, ok := s.ftpHost(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
-		Path       string `json:"path"`
-		Content    string `json:"content"`
-		Encoding   string `json:"encoding"`
-		Passphrase string `json:"passphrase"`
+		Path, Raw, Content, Encoding, Passphrase string
 	}
-	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Path) == "" {
-		writeErr(w, http.StatusBadRequest, "缺少文件路径")
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if len(req.Content) > 5<<20 {
-		writeErr(w, http.StatusRequestEntityTooLarge, "内容超过 5MB，请下载后编辑")
+	p := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	if !strings.HasPrefix(p, "/") {
+		writeErr(w, http.StatusBadRequest, "路径必须是绝对路径")
 		return
 	}
 	data := []byte(req.Content)
 	if req.Encoding == "gbk" {
-		out, err := simplifiedchinese.GBK.NewEncoder().Bytes(data)
+		var err error
+		data, err = simplifiedchinese.GBK.NewEncoder().Bytes([]byte(req.Content))
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "GBK 编码失败："+err.Error())
 			return
 		}
-		data = out
 	}
 	cl, ok := s.ftpClient(w, h, req.Passphrase)
 	if !ok {
 		return
 	}
 	defer cl.Close()
-	if err := cl.Stor(req.Path, strings.NewReader(string(data))); err != nil {
-		writeErr(w, http.StatusBadGateway, ftpx.FriendlyErr(err))
+	if err := cl.Stor(p, strings.NewReader(string(data))); err != nil {
+		writeErr(w, http.StatusBadGateway, "保存失败："+ftpx.FriendlyErr(err))
 		return
 	}
-	s.log(r.Context(), "host.file.write", "host", h.ID, req.Path, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"path": req.Path, "encoding": req.Encoding})
+	s.log(r.Context(), "host.file.write", "host", h.ID, displayName(p), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(p), "raw": b64str(p)})
 }

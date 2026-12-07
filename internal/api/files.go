@@ -30,6 +30,7 @@ type fileEntry struct {
 	Perm      string `json:"perm"`
 	ModTime   int64  `json:"modTime"`
 	Protected bool   `json:"protected"`
+	Raw       string `json:"raw,omitempty"` // FTP：服务器原始路径（base64，兼容 GBK 文件名）
 }
 
 // protectedPrefixes 系统保护目录：其中及其子路径的文件禁止改名/删除/写入/改权限等。

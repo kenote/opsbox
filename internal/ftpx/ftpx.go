@@ -18,7 +18,8 @@ import (
 
 // Entry 是目录项的统一表示。
 type Entry struct {
-	Name    string `json:"name"`
+	Name    string `json:"name"` // 展示用（已按需从 GBK 转成 UTF-8）
+	RawName string `json:"-"`    // 服务器返回的原始文件名
 	Type    string `json:"type"` // dir | file | link
 	Size    int64  `json:"size"`
 	Mode    string `json:"mode"`
@@ -99,7 +100,7 @@ func (c *Client) List(dir string) ([]Entry, error) {
 			mode = "-rw-r--r--"
 		}
 		out = append(out, Entry{
-			Name: name, Type: typ, Size: int64(e.Size),
+			Name: name, RawName: e.Name, Type: typ, Size: int64(e.Size),
 			Mode: mode, Perm: perm, ModTime: e.Time.Unix(),
 		})
 	}

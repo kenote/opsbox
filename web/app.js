@@ -2469,24 +2469,25 @@ async function openFTPFiles(hostId, mount) {
   if (!main) return;
   const proto = host.protocol === 'ftps' ? 'FTPS' : 'FTP';
   let cur = '/';
+  let curRaw = '';
+  let parentPath = '/';
+  let parentRaw = '';
+  const sel = (raw, p) => (raw ? { raw, path: p } : { path: p });
   const bind = () => {
-    main.querySelectorAll('[data-ftp-enter]').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); paint(a.dataset.ftpEnter); }));
+    main.querySelectorAll('[data-ftp-enter]').forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); paint(a.dataset.ftpRaw, a.dataset.ftpEnter); }));
     const upBtn = main.querySelector('[data-ftp-up]');
-    if (upBtn) upBtn.onclick = () => {
-      const parts = cur.split('/').filter(Boolean); parts.pop();
-      paint('/' + parts.join('/'));
-    };
-    main.querySelector('[data-ftp-refresh]').onclick = () => paint(cur, true);
+    if (upBtn) upBtn.onclick = () => { if (cur !== '/') paint(parentRaw, parentPath); };
+    main.querySelector('[data-ftp-refresh]').onclick = () => paint(curRaw, cur, true);
     main.querySelector('[data-ftp-mkdir]').onclick = async () => {
       const name = await askModal({ title: '新建文件夹', label: '文件夹名称', value: '', okText: '创建' });
       if (!name) return;
-      try { await api(`/hosts/${hostId}/ftp/mkdir`, { method: 'POST', body: { path: (cur === '/' ? '' : cur) + '/' + name } }); toast('已创建', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
+      try { await api(`/hosts/${hostId}/ftp/mkdir`, { method: 'POST', body: { ...sel(curRaw, cur), name } }); toast('已创建', 'ok'); paint(curRaw, cur, true); } catch (e) { toast(e.message, 'bad'); }
     };
     main.querySelectorAll('[data-ftp-edit]').forEach((a) => (a.onclick = async (ev) => {
       ev.preventDefault();
-      const p = a.dataset.ftpEdit;
+      const raw = a.dataset.ftpRaw, p = a.dataset.ftpEdit;
       let r;
-      try { r = await api(`/hosts/${hostId}/ftp/read`, { method: 'POST', body: { path: p } }); } catch (e) { toast(e.message, 'bad'); return; }
+      try { r = await api(`/hosts/${hostId}/ftp/read`, { method: 'POST', body: sel(raw, p) }); } catch (e) { toast(e.message, 'bad'); return; }
       const mask = openModal({
         title: '编辑 · ' + esc(p),
         wide: true,
@@ -2494,31 +2495,31 @@ async function openFTPFiles(hostId, mount) {
           <textarea id="ftpEditor" spellcheck="false" style="width:100%;height:58vh;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.5;resize:vertical"></textarea>`,
         footer: `<button class="btn" data-close>关闭</button><button class="btn pri" id="ftpSave">保存</button>`,
       });
-      const ta = $('#ftpEditor');
+      const ta = mask.querySelector('#ftpEditor');
       ta.value = r.content || '';
       const save = async () => {
-        try { await api(`/hosts/${hostId}/ftp/write`, { method: 'POST', body: { path: p, content: ta.value, encoding: r.encoding || 'utf8' } }); toast('已保存', 'ok'); }
+        try { await api(`/hosts/${hostId}/ftp/write`, { method: 'POST', body: { ...sel(raw, p), content: ta.value, encoding: r.encoding || 'utf8' } }); toast('已保存', 'ok'); }
         catch (e) { toast(e.message, 'bad'); }
       };
-      $('#ftpSave').onclick = save;
+      mask.querySelector('#ftpSave').onclick = save;
       mask.addEventListener('keydown', (ev) => { if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 's') { ev.preventDefault(); save(); } });
     }));
     main.querySelectorAll('[data-ftp-dl]').forEach((b) => (b.onclick = () => {
+      const q = new URLSearchParams({ token: S.token, path: b.dataset.ftpDl });
+      if (b.dataset.ftpRaw) q.set('raw', b.dataset.ftpRaw);
       const a = document.createElement('a');
-      a.href = `/api/hosts/${hostId}/ftp/download?token=${encodeURIComponent(S.token)}&path=${encodeURIComponent(b.dataset.ftpDl)}`;
+      a.href = `/api/hosts/${hostId}/ftp/download?` + q.toString();
       document.body.appendChild(a); a.click(); a.remove();
     }));
     main.querySelectorAll('[data-ftp-del]').forEach((b) => (b.onclick = async () => {
       const ok = await confirmModal('删除', `确定删除 <b>${esc(b.dataset.ftpDel)}</b>？`, '删除', true);
       if (!ok) return;
-      try { await api(`/hosts/${hostId}/ftp/rm`, { method: 'POST', body: { path: b.dataset.ftpDel, type: b.dataset.type } }); toast('已删除', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
+      try { await api(`/hosts/${hostId}/ftp/rm`, { method: 'POST', body: { ...sel(b.dataset.ftpRaw, b.dataset.ftpDel), type: b.dataset.type } }); toast('已删除', 'ok'); paint(curRaw, cur, true); } catch (e) { toast(e.message, 'bad'); }
     }));
     main.querySelectorAll('[data-ftp-rename]').forEach((b) => (b.onclick = async () => {
       const name = await askModal({ title: '重命名', label: '新名称', value: b.dataset.name || '', okText: '保存' });
       if (!name) return;
-      const p = b.dataset.ftpRename;
-      const dir = p.slice(0, p.lastIndexOf('/')) || '/';
-      try { await api(`/hosts/${hostId}/ftp/rename`, { method: 'POST', body: { from: p, to: (dir === '/' ? '' : dir) + '/' + name } }); toast('已重命名', 'ok'); paint(cur, true); } catch (e) { toast(e.message, 'bad'); }
+      try { await api(`/hosts/${hostId}/ftp/rename`, { method: 'POST', body: { ...sel(b.dataset.ftpRaw, b.dataset.ftpRename), name } }); toast('已重命名', 'ok'); paint(curRaw, cur, true); } catch (e) { toast(e.message, 'bad'); }
     }));
     const up = main.querySelector('[data-ftp-upload]');
     if (up) up.onclick = () => {
@@ -2526,33 +2527,37 @@ async function openFTPFiles(hostId, mount) {
       inp.type = 'file'; inp.multiple = true;
       inp.onchange = async () => {
         for (const f of Array.from(inp.files || [])) {
-          const fd = new FormData(); fd.append('dir', cur); fd.append('file', f, f.name);
+          const fd = new FormData(); fd.append('dir', cur); if (curRaw) fd.append('dirRaw', curRaw); fd.append('file', f, f.name);
           try {
             const res = await fetch(`/api/hosts/${hostId}/ftp/upload`, { method: 'POST', headers: { 'X-OpsBox-Token': S.token }, body: fd });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || '上传失败');
           } catch (e) { toast(f.name + '：' + e.message, 'bad'); }
         }
-        toast('上传完成', 'ok'); paint(cur, true);
+        toast('上传完成', 'ok'); paint(curRaw, cur, true);
       };
       inp.click();
     };
   };
-  const paint = async (p, silent) => {
+  const paint = async (pRaw, pPath, silent) => {
     let r;
-    try { r = await api(`/hosts/${hostId}/ftp/list`, { method: 'POST', body: { path: p } }); }
+    try { r = await api(`/hosts/${hostId}/ftp/list`, { method: 'POST', body: { raw: pRaw || '', path: pPath || '' } }); }
     catch (e) { if (!silent) toast('读取目录失败：' + e.message, 'bad'); return; }
-    cur = r.path || p || '/';
+    cur = r.path || pPath || '/';
+    curRaw = r.raw || pRaw || '';
+    parentPath = r.parentPath || '/';
+    parentRaw = r.parentRaw || '';
     const rows = (r.entries || []).map((e) => {
       const isDir = e.type === 'dir';
+      const raw = esc(e.raw || '');
       const nameCell = isDir
-        ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}">📁 ${esc(e.name)}</a>`
-        : (isTextFile(e.name) ? `<a href="javascript:void 0" data-ftp-edit="${esc(e.path)}" title="点击在线编辑">${esc(e.name)}</a>` : esc(e.name));
+        ? `<a href="javascript:void 0" data-ftp-enter="${esc(e.path)}" data-ftp-raw="${raw}">📁 ${esc(e.name)}</a>`
+        : (isTextFile(e.name) ? `<a href="javascript:void 0" data-ftp-edit="${esc(e.path)}" data-ftp-raw="${raw}" title="点击在线编辑">${esc(e.name)}</a>` : esc(e.name));
       return `<tr><td>${nameCell}</td>
         <td class="mono small">${isDir ? '目录' : fmtBytes(e.size)}</td>
         <td class="mono small">${esc(e.perm || '')}</td>
         <td class="mono small">${e.modTime ? new Date(e.modTime * 1000).toLocaleString() : ''}</td>
-        <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}">下载</button> `}<button class="btn sm" data-ftp-rename="${esc(e.path)}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-type="${e.type}">删除</button></td></tr>`;
+        <td style="text-align:right;white-space:nowrap">${isDir ? '' : `<button class="btn sm" data-ftp-dl="${esc(e.path)}" data-ftp-raw="${raw}">下载</button> `}<button class="btn sm" data-ftp-rename="${esc(e.path)}" data-ftp-raw="${raw}" data-name="${esc(e.name)}">重命名</button> <button class="btn sm danger" data-ftp-del="${esc(e.path)}" data-ftp-raw="${raw}" data-type="${e.type}">删除</button></td></tr>`;
     }).join('');
     main.innerHTML = `<div class="card"><div class="card-head"><h3>文件管理 · ${proto}</h3>
       <div class="row-actions"><button class="btn" data-ftp-up>上一级</button><button class="btn" data-ftp-refresh>刷新</button><button class="btn" data-ftp-mkdir>新建文件夹</button><button class="btn pri" data-ftp-upload>上传文件</button></div></div>
@@ -2563,7 +2568,7 @@ async function openFTPFiles(hostId, mount) {
     bind();
   };
   main.innerHTML = '<div class="card"><div class="card-body muted small">正在读取 FTP 目录…</div></div>';
-  await paint('');
+  await paint('', '');
 }
 
 async function openFiles(hostId, mount) {

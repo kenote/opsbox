@@ -10,8 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jlaffaye/ftp"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 // Entry 是目录项的统一表示。
@@ -76,7 +78,7 @@ func (c *Client) List(dir string) ([]Entry, error) {
 	}
 	out := make([]Entry, 0, len(es))
 	for _, e := range es {
-		name := e.Name
+		name := decodeName(e.Name)
 		if name == "" || name == "." || name == ".." {
 			continue
 		}
@@ -102,6 +104,17 @@ func (c *Client) List(dir string) ([]Entry, error) {
 		})
 	}
 	return out, nil
+}
+
+// decodeName 处理服务器返回的非 UTF-8 文件名（常见于中文环境的 GBK）。
+func decodeName(n string) string {
+	if n == "" || utf8.ValidString(n) {
+		return n
+	}
+	if out, err := simplifiedchinese.GBK.NewDecoder().String(n); err == nil && out != "" && utf8.ValidString(out) {
+		return out
+	}
+	return strings.ToValidUTF8(n, "?")
 }
 
 // Mkdir 创建目录。

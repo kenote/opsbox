@@ -287,6 +287,43 @@ func (s *Server) ftpMkdir(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(target), "raw": b64str(target)})
 }
 
+// ftpCreate 在指定目录下新建空文件（已存在则报错）。
+func (s *Server) ftpCreate(w http.ResponseWriter, r *http.Request) {
+	h, ok := s.ftpHost(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Path, Raw, Name, Passphrase string
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	dir := pathOrRaw(req.Raw, strings.TrimSpace(req.Path))
+	name := strings.TrimSpace(req.Name)
+	if dir == "" || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
+		writeErr(w, http.StatusBadRequest, "目录或名称为空")
+		return
+	}
+	cl, ok := s.ftpClient(w, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	target := path.Join(dir, encodeLike(dir, name))
+	if _, err := cl.Size(target); err == nil {
+		writeErr(w, http.StatusBadRequest, "已存在同名文件")
+		return
+	}
+	if err := cl.Stor(target, strings.NewReader("")); err != nil {
+		writeErr(w, http.StatusBadGateway, "创建文件失败："+ftpx.FriendlyErr(err))
+		return
+	}
+	s.log(r.Context(), "host.file.create", "host", h.ID, displayName(target), "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"path": displayName(target), "raw": b64str(target)})
+}
+
 // ftpRm 删除文件或目录（raw 优先）。
 func (s *Server) ftpRm(w http.ResponseWriter, r *http.Request) {
 	h, ok := s.ftpHost(w, r)

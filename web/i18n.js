@@ -821,6 +821,7 @@
     "文件缺失": "File missing",
     "连接成功": "Connected",
     "正在连接…": "Connecting…"
+    'FTP 主机支持浏览、上传、下载、重命名和删除；SSH 专属模块对 FTP 主机隐藏。 文件浏览锁定在登录目录，不能向上越界。': 'FTP hosts support browsing, uploading, downloading, renaming and deleting; SSH-only modules are hidden. Browsing is locked to the login folder.',
     'FTP 用户': 'FTP users',
     '用户目录': 'Home folder',
     '添加用户': 'Add user',

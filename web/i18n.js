@@ -821,6 +821,18 @@
     "文件缺失": "File missing",
     "连接成功": "Connected",
     "正在连接…": "Connecting…"
+    'FTP 用户': 'FTP users',
+    '用户目录': 'Home folder',
+    '添加用户': 'Add user',
+    '添加 FTP 用户': 'Add FTP user',
+    '修改 FTP 用户': 'Edit FTP user',
+    '至少 6 位': 'at least 6 chars',
+    '留空保持不变': 'leave blank to keep',
+    '这台主机还没有部署 FTP 服务': 'No FTP service on this host yet',
+    '保存后会重建容器，FTP 连接会短暂中断；用户目录必须在 /ftp/ 下才会持久化，删除用户不会删除其文件。': 'Saving recreates the container and briefly drops FTP connections. Folders must be under /ftp/ to persist; deleting a user keeps its files.',
+    '必须在 /ftp/ 下；多个用户可指向同一目录共享文件': 'Must be under /ftp/; multiple users may share one folder',
+    '请填写用户名': 'Enter a username',
+    '用户目录必须在 /ftp/ 下': 'Folder must be under /ftp/',
   };
 
   const COUNTRY = {

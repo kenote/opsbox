@@ -130,6 +130,15 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if pkg.Name == "ftp" {
+		users := []packages.FTPUser{{Username: params["username"], Password: params["password"]}}
+		packages.NormalizeFTPUsers(users)
+		if err := packages.ValidateFTPUsers(users); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		params["ftp_users"] = packages.BuildFTPUsers(users)
+	}
 	raw, _ := json.Marshal(params)
 	enc, err := s.Store.Encrypt(string(raw))
 	if err != nil {

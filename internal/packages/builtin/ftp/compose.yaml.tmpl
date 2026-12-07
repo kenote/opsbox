@@ -4,7 +4,7 @@ services:
     container_name: opsbox-ftp
     restart: unless-stopped
     environment:
-      USERS: '{{ .P "username" }}|{{ .P "password" }}'
+      USERS: '{{ .P "ftp_users" }}'
       ADDRESS: '{{ .Host }}'
       MIN_PORT: '{{ .P "pasv_min" }}'
       MAX_PORT: '{{ .P "pasv_max" }}'

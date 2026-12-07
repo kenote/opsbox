@@ -522,8 +522,8 @@ func (s *Store) ListDeployments(ctx context.Context, hostID string) ([]Deploymen
 
 func (s *Store) UpdateDeployment(ctx context.Context, d *Deployment) error {
 	d.UpdatedAt = now()
-	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, domain=?, port=?, dir=?, last_error=?, updated_at=? WHERE id=?`,
-		d.Status, d.Domain, d.Port, d.Dir, d.LastError, d.UpdatedAt, d.ID)
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, domain=?, port=?, dir=?, last_error=?, params_enc=?, updated_at=? WHERE id=?`,
+		d.Status, d.Domain, d.Port, d.Dir, d.LastError, d.ParamsEnc, d.UpdatedAt, d.ID)
 	return err
 }
 

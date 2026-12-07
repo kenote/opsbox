@@ -240,12 +240,13 @@ func TestFTPRender(t *testing.T) {
 	if params["username"] != "opsbox" || params["pasv_min"] != "30000" || params["pasv_max"] != "30009" {
 		t.Errorf("默认值错误: %#v", params)
 	}
+	params["ftp_users"] = "opsbox|S3cret-pw|/ftp/opsbox"
 	out, err := p.Render(RenderCtx{Host: "203.0.113.10", Port: 21, Params: params})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"USERS: 'opsbox|S3cret-pw'",
+		"USERS: 'opsbox|S3cret-pw|/ftp/opsbox'",
 		"ADDRESS: '203.0.113.10'",
 		"MIN_PORT: '30000'",
 		"'21:21'",

@@ -190,6 +190,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/deployments/{id}/restart", s.restartDeployment)
 		r.Post("/deployments/{id}/tunnel", s.openTunnel)
 		r.Post("/deployments/{id}/tunnel/close", s.closeTunnel)
+		r.Get("/deployments/{id}/ftp/users", s.ftpUsers)
+		r.Put("/deployments/{id}/ftp/users", s.saveFTPUsers)
 
 		r.Get("/tasks", s.listTasks)
 		r.Get("/tasks/{id}", s.getTask)

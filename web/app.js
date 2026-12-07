@@ -398,6 +398,7 @@ const HOST_TABS = [
   ['', '概览', '▤'],
   ['disks', '磁盘管理', '▥'],
   ['files', '文件管理', '▢'],
+  ['ftpusers', 'FTP 用户', '◫'],
   ['containers', '容器管理', '▣'],
   ['sites', '站点管理', '◈'],
   ['firewall', '防火墙', '⛨'],
@@ -440,7 +441,8 @@ function updateHostTabGating(id, host) {
 async function viewHost(id, tab) {
   const [host, deps] = await Promise.all([api('/hosts/' + id), api('/deployments?hostId=' + encodeURIComponent(id)).catch(() => [])]);
   const isFTP = host.protocol === 'ftp' || host.protocol === 'ftps';
-  const tabs = isFTP ? HOST_TABS.filter(([k]) => k === 'files') : HOST_TABS;
+  const hasFTP = (deps || []).some((d) => d.pkg === 'ftp');
+  const tabs = isFTP ? HOST_TABS.filter(([k]) => k === 'files') : HOST_TABS.filter(([k]) => k !== 'ftpusers' || hasFTP);
   tab = tab || '';
   if (isFTP) tab = 'files';
   else if (!tabs.some(([k]) => k === tab)) tab = '';
@@ -503,6 +505,8 @@ async function viewHost(id, tab) {
   } else if (tab === 'files') {
     if (host.protocol === 'ftp' || host.protocol === 'ftps') await openFTPFiles(id, main);
     else await openFiles(id, main);
+  } else if (tab === 'ftpusers') {
+    viewHostFTPUsers(host, main, (deps || []).find((d) => d.pkg === 'ftp'));
   } else if (tab === 'containers') {
     await openDocker(id, main);
   } else if (tab === 'sites') {
@@ -4058,3 +4062,69 @@ async function updateSideStats() {
   if (!saved) { showGate(); return; }
   enterApp(saved);
 })();
+
+/* ============ FTP 用户管理 ============ */
+async function viewHostFTPUsers(host, main, dep) {
+  if (!dep) { main.innerHTML = '<div class="card"><div class="card-body muted small">这台主机还没有部署 FTP 服务</div></div>'; return; }
+  let users = [];
+  try { users = (await api('/deployments/' + dep.id + '/ftp/users')).users || []; }
+  catch (e) { main.innerHTML = '<div class="card"><div class="card-body"><span class="badge bad">读取失败</span> ' + esc(e.message) + '</div></div>'; return; }
+  const rows = users.map((u) => '<tr><td class="mono">' + esc(u.username) + '</td><td class="mono small">' + esc(u.folder) + '</td><td class="r"><button class="btn sm" data-ftpuser-edit="' + esc(u.username) + '">修改</button> <button class="btn sm danger" data-ftpuser-del="' + esc(u.username) + '">删除</button></td></tr>').join('');
+  main.innerHTML = '<div class="card"><div class="card-head"><h3>FTP 用户</h3><span class="hint">' + esc(dep.pkgTitle) + ' · 端口 ' + dep.port + '</span></div>' +
+    '<div class="card-body">' +
+      '<div class="small muted" style="margin-bottom:12px">保存后会重建容器，FTP 连接会短暂中断；用户目录必须在 /ftp/ 下才会持久化，删除用户不会删除其文件。</div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>用户名</th><th>用户目录</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="3" class="muted">还没有用户</td></tr>') + '</tbody></table></div>' +
+      '<div style="margin-top:12px"><button class="btn pri" data-ftpuser-add>添加用户</button></div>' +
+    '</div></div>';
+  const refresh = () => viewHostFTPUsers(host, main, dep);
+  main.querySelector('[data-ftpuser-add]').onclick = () => openFTPUserModal(dep, users, null, refresh);
+  main.querySelectorAll('[data-ftpuser-edit]').forEach((b) => { b.onclick = () => openFTPUserModal(dep, users, users.find((x) => x.username === b.dataset.ftpuserEdit), refresh); });
+  main.querySelectorAll('[data-ftpuser-del]').forEach((b) => {
+    b.onclick = async () => {
+      const u = users.find((x) => x.username === b.dataset.ftpuserDel);
+      if (!(await confirmModal('删除用户', '确定删除 FTP 用户 ' + u.username + '？目录 ' + u.folder + ' 里的文件不会被删除。', '删除', true))) return;
+      try {
+        await api('/deployments/' + dep.id + '/ftp/users', { method: 'PUT', body: { users: users.filter((x) => x.username !== u.username) } });
+        toast('用户已删除', 'ok');
+        refresh();
+      } catch (e) { toast(e.message, 'bad'); }
+    };
+  });
+}
+
+function openFTPUserModal(dep, users, existing, done) {
+  const isNew = !existing;
+  const mask = openModal({
+    title: isNew ? '添加 FTP 用户' : '修改 FTP 用户',
+    body: '<div class="field"><label>用户名</label><input id="fuName" value="' + esc(isNew ? '' : existing.username) + '"' + (isNew ? '' : ' disabled') + ' placeholder="字母开头，可含 ._-"></div>' +
+      '<div class="field"><label>密码</label><input id="fuPass" type="password" placeholder="' + (isNew ? '至少 6 位' : '留空保持不变') + '"></div>' +
+      '<div class="field"><label>用户目录</label><input id="fuFolder" value="' + esc(isNew ? '' : existing.folder) + '" placeholder="/ftp/用户名"><div class="hint" style="margin-top:4px">必须在 /ftp/ 下；多个用户可指向同一目录共享文件</div></div>',
+    footer: '<button class="btn" data-no>取消</button><button class="btn pri" id="fuSave">保存</button>',
+  });
+  const nameEl = $('#fuName', mask), passEl = $('#fuPass', mask), folderEl = $('#fuFolder', mask);
+  if (isNew) {
+    nameEl.addEventListener('input', () => { if (!folderEl.dataset.touched) folderEl.value = '/ftp/' + nameEl.value.trim(); });
+    folderEl.addEventListener('input', () => { folderEl.dataset.touched = '1'; });
+  }
+  mask.querySelector('[data-no]').onclick = closeModal;
+  $('#fuSave', mask).onclick = async () => {
+    const username = nameEl.value.trim();
+    const password = passEl.value;
+    const folder = folderEl.value.trim() || ('/ftp/' + username);
+    if (!username) return toast('请填写用户名', 'bad');
+    if (isNew && password.length < 6) return toast('密码至少 6 位', 'bad');
+    if (!folder.startsWith('/ftp/')) return toast('用户目录必须在 /ftp/ 下', 'bad');
+    const next = users.slice();
+    if (isNew) next.push({ username, password, folder });
+    else {
+      const i = next.findIndex((x) => x.username === existing.username);
+      if (i >= 0) next[i] = { username, password, folder };
+    }
+    try {
+      await api('/deployments/' + dep.id + '/ftp/users', { method: 'PUT', body: { users: next } });
+      toast('已保存，容器正在重建…', 'ok');
+      closeModal();
+      done();
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+}

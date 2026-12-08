@@ -34,8 +34,9 @@ type Param struct {
 }
 
 type Health struct {
-	Type string `yaml:"type" json:"type"` // container | http
-	Path string `yaml:"path" json:"path,omitempty"`
+	Type           string `yaml:"type" json:"type"` // container | http
+	Path           string `yaml:"path" json:"path,omitempty"`
+	TimeoutSeconds int    `yaml:"timeout_seconds" json:"timeout_seconds,omitempty"` // 默认 150，范围 30-900
 }
 
 type Manifest struct {

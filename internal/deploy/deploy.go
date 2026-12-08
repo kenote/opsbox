@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -158,6 +159,13 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 		return err
 	}
 
+	if pkg.MemoryMB > 0 {
+		mem := strings.TrimSpace(sshx.RunSoft(client, "awk '/MemTotal/{printf \"%d\", $2/1024}' /proc/meminfo"))
+		if n, _ := strconv.Atoi(mem); n > 0 && n < pkg.MemoryMB {
+			t.Logf("提示：目标 VPS 内存 %d MB，低于应用建议的 %d MB，可能因内存不足反复重启", n, pkg.MemoryMB)
+		}
+	}
+
 	// 3. 拉取并启动
 	t.Log("拉取镜像（首次可能较慢）…")
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dir)), t); err != nil {
@@ -281,7 +289,17 @@ func (d *Deployer) installSite(c *ssh.Client, pkg *packages.Package, domain stri
 
 func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int, h packages.Health, t *task.Task) error {
 	t.Log("等待健康检查…")
-	deadline := time.Now().Add(150 * time.Second)
+	timeout := h.TimeoutSeconds
+	if timeout <= 0 {
+		timeout = 150
+	}
+	if timeout < 30 {
+		timeout = 30
+	}
+	if timeout > 900 {
+		timeout = 900
+	}
+	deadline := time.Now().Add(time.Duration(timeout) * time.Second)
 	var last string
 	for {
 		select {
@@ -289,20 +307,35 @@ func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int,
 			return ctx.Err()
 		default:
 		}
-		st := strings.TrimSpace(sshx.RunSoft(c, fmt.Sprintf("docker inspect -f '{{.State.Status}}' %q 2>/dev/null", container)))
-		if st == "running" {
+		st := strings.TrimSpace(sshx.RunSoft(c, fmt.Sprintf("docker inspect -f '{{.State.Status}}|{{.RestartCount}}|{{.State.OOMKilled}}' %q 2>/dev/null", container)))
+		state, restarts, oom := "", "", "false"
+		if parts := strings.Split(st, "|"); len(parts) == 3 {
+			state, restarts, oom = parts[0], parts[1], parts[2]
+		}
+		if oom == "true" {
+			return fmt.Errorf("容器因内存不足被 OOM 杀死（OOMKilled）\n建议给这台 VPS 增加内存，或换用内存更大的主机后再部署")
+		}
+		if n, _ := strconv.Atoi(restarts); n >= 3 {
+			tail := strings.TrimSpace(sshx.RunSoft(c, fmt.Sprintf("docker logs --tail 20 %q 2>&1", container)))
+			return fmt.Errorf("容器反复重启（已重启 %d 次，可能内存不足或启动即崩溃）\n最近日志：\n%s", n, tail)
+		}
+		if state == "running" {
 			if h.Type != "http" {
 				t.Logf("容器 %s 运行中", container)
 				return nil
 			}
 			code := strings.TrimSpace(sshx.RunSoft(c, fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' -m 3 http://127.0.0.1:%d%s", port, h.Path)))
-			if code == "200" || code == "302" || code == "401" {
-				t.Logf("健康检查通过（HTTP %s）", code)
+			if n, err := strconv.Atoi(code); err == nil && ((n >= 200 && n < 400) || n == 401) {
+				t.Logf("健康检查通过（HTTP %d）", n)
 				return nil
 			}
-			last = "HTTP " + code
-		} else if st != "" {
-			last = "容器状态 " + st
+			if code == "" || code == "000" {
+				last = fmt.Sprintf("端口 %d 无 HTTP 响应（服务可能还没开始监听）", port)
+			} else {
+				last = "HTTP " + code
+			}
+		} else if state != "" {
+			last = "容器状态 " + state
 		}
 		if time.Now().After(deadline) {
 			if last == "" {

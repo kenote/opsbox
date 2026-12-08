@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/backup/delete", s.hostBackupDelete)
 		r.Post("/hosts/{id}/backup/restore", s.hostBackupRestore)
 		r.Post("/hosts/{id}/reset-hostkey", s.resetHostKey)
+		r.Post("/hosts/{id}/retrust", s.retrustHostKey)
 		r.Post("/hosts/{id}/info", s.hostInfo)
 		r.Get("/hosts/{id}/pty", s.hostPTY)
 		r.Post("/hosts/{id}/doctor", s.hostDoctor)
@@ -426,6 +427,51 @@ func (s *Server) deleteHost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log(r.Context(), "host.delete", "host", id, "", "ok", 0)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// retrustHostKey 在服务器重装系统后，确认并记录新的主机指纹。
+func (s *Server) retrustHostKey(w http.ResponseWriter, r *http.Request) {
+	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	if h.Protocol != "" && h.Protocol != "ssh" {
+		writeErr(w, http.StatusBadRequest, "FTP 主机不需要主机指纹")
+		return
+	}
+	var req struct {
+		Passphrase string `json:"passphrase"`
+	}
+	_ = decodeJSON(r, &req)
+	target, err := s.target(r.Context(), h, req.Passphrase)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	target.HostKeyFP = ""
+	seen := ""
+	target.OnHostKey = func(fp string) error {
+		seen = fp
+		return nil
+	}
+	res := sshx.Test(target)
+	if !res.OK {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "无法确认新指纹：" + res.Error, "stages": res.Stages})
+		return
+	}
+	if seen == "" {
+		seen = res.HostKeyFP
+	}
+	h.HostKeyFP = seen
+	h.Status = "ok"
+	h.LastSeenAt = time.Now().Unix()
+	if err := s.Store.SaveHost(r.Context(), h); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.log(r.Context(), "host.retrust", "host", h.ID, seen, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hostKeyFp": seen, "host": h})
 }
 
 func (s *Server) resetHostKey(w http.ResponseWriter, r *http.Request) {

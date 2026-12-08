@@ -485,7 +485,7 @@ async function viewHost(id, tab) {
           <div class="card-body">${depRows || '<span class="muted small">还没有部署应用</span>'}</div></div>
         <div class="card"><div class="card-head"><h3>连接信息</h3></div>
           <div class="card-body"><dl class="kv">
-            <dt>主机密钥</dt><dd class="mono small">${esc(host.hostKeyFp || '尚未记录（首次连接自动记录）')}</dd>
+            <dt>主机密钥</dt><dd class="mono small">${esc(host.hostKeyFp || '尚未记录（首次连接自动记录）')}${isFTP ? '' : `<div style="margin-top:6px"><button class="btn sm" data-act="retrust" data-id="${id}">重新识别指纹</button></div>`}</dd>
             <dt>最近在线</dt><dd>${ago(host.lastSeenAt)}</dd>
             <dt>状态</dt><dd>${statusBadge(host.status)}</dd>
           </dl></div></div>
@@ -1980,6 +1980,29 @@ async function addHostDialog(host) {
       route();
     } catch (e) { toast(e.message, 'bad'); }
   };
+}
+
+async function retrustHost(id) {
+  const host = (S.hosts || []).find((x) => x.id === id) || await api('/hosts/' + id);
+  const ok = await confirmModal('重新识别主机指纹',
+    `仅用于 VPS 重装系统后更新指纹。<br><br>请确认 <b>${esc(host.ip)}</b> 仍是你自己的服务器，否则可能连到冒名主机。<br>当前记录：<span class="mono small">${esc(host.hostKeyFp || '未记录')}</span>`, '重新识别', true);
+  if (!ok) return;
+  let pp = '';
+  if (needsPassphraseFor(host)) {
+    pp = await askPassphrase();
+    if (pp === null) return;
+  }
+  try {
+    const r = await api(`/hosts/${id}/retrust`, { method: 'POST', body: { passphrase: pp } });
+    toast('指纹已更新：' + (r.hostKeyFp || ''), 'ok');
+    if (Array.isArray(S.hosts)) {
+      const h = S.hosts.find((x) => x.id === id);
+      if (h && r.hostKeyFp) h.hostKeyFp = r.hostKeyFp;
+    }
+    await viewHost(id);
+  } catch (e) {
+    toast('重新识别失败：' + e.message, 'bad');
+  }
 }
 
 async function rebootHost(id) {
@@ -4233,6 +4256,7 @@ document.addEventListener('click', async (e) => {
       case 'refreshHost': toast('正在刷新…'); await viewHost(id); return;
       case 'editHost': return addHostDialog(S.hosts.find((h) => h.id === id));
       case 'rebootHost': return rebootHost(id);
+      case 'retrust': return retrustHost(id);
       case 'openHost': return go('#/hosts/' + id);
       case 'adoptService': return adoptDialog();
       case 'adoptProjectPick': return adoptProjectPrompt(e.target.closest('[data-act]'));

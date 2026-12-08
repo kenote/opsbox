@@ -97,7 +97,7 @@ func hostKeyCallback(t Target, fpSink *string, keySink *ssh.PublicKey) ssh.HostK
 			*keySink = key
 		}
 		if t.HostKeyFP != "" && t.HostKeyFP != fp {
-			return fmt.Errorf("主机密钥指纹不匹配：记录为 %s，实际为 %s（可能被中间人劫持；确认无误后可在主机详情中重置指纹）", t.HostKeyFP, fp)
+			return fmt.Errorf("主机密钥指纹不匹配：记录为 %s，实际为 %s（可能是重装了系统，也可能是中间人劫持；确认无误后可在主机详情点「重新识别指纹」）", t.HostKeyFP, fp)
 		}
 		if t.HostKeyFP == "" && t.OnHostKey != nil {
 			return t.OnHostKey(fp)

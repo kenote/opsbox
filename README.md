@@ -101,6 +101,8 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `hermes-agent` | Nous Research Hermes Agent; defaults to DeepSeek, can be switched to OpenRouter |
 | `openmausbot` | Multi-bot workspace with a bundled Caddy sidecar |
 | `shiqu` | Shiqu personal cloud drive: api + downloader + PostgreSQL |
+| `ftp` | Lightweight vsftpd with a web-managed user list |
+| `tailscale` | Join the VPS to your tailnet; map local ports to tailnet HTTPS from the app page |
 
 ## Repository layout
 

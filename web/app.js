@@ -1645,6 +1645,21 @@ async function viewAppDetail(id) {
   const adopted = d.kind === 'adopted';
   const project = d.kind === 'project';
   const canOpen = !data.package || data.package.openApp !== false;
+  const tsCard = d.pkg === 'tailscale' ? `
+    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Tailnet 端口</h3><div class="small muted">把本机端口挂到 tailnet 的 HTTPS 地址</div></div>
+      <div class="card-body">
+        <div id="tsStatus" class="small muted">加载中…</div>
+        <div class="hr"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input class="input" id="tsPath" placeholder="路径，如 /hermes" style="width:180px">
+          <input class="input" id="tsPort" placeholder="端口，如 9119" style="width:130px" inputmode="numeric">
+          <button class="btn primary" data-act="tsServe" data-id="${d.id}">挂载端口</button>
+          <button class="btn ghost" data-act="tsReset" data-id="${d.id}">清空映射</button>
+          <button class="btn ghost" data-act="tsRefresh" data-id="${d.id}">刷新</button>
+        </div>
+        <div class="small muted" style="margin-top:8px">需在 Tailscale 管理台开启 MagicDNS 与 HTTPS 证书；同一路径重复挂载会覆盖。</div>
+        <pre class="log" id="tsServeOut" style="display:none;margin-top:10px"></pre>
+      </div></div>` : '';
   const openBtn = !canOpen ? '' : d.domain
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
     : (d.port > 0
@@ -1685,7 +1700,42 @@ async function viewAppDetail(id) {
         <div class="list-row"><div class="grow"><b class="small">重新部署</b><div class="small muted">按同一参数重跑 compose up</div></div>
           <button class="btn sm" data-act="restartDep" data-id="${d.id}">重启</button></div>
       </div></div>
-    </div>`;
+    </div>
+    ${tsCard}`;
+  if (d.pkg === 'tailscale') tsRefresh(d.id);
+}
+
+async function tsRefresh(id) {
+  const st = document.getElementById('tsStatus');
+  if (!st) return;
+  st.textContent = '加载中…';
+  try {
+    const r = await api('/deployments/' + id + '/tailscale/status');
+    st.innerHTML = r.connected
+      ? `已连接 · <b>${esc(r.dnsName || '')}</b>${(r.ips || []).length ? ' · ' + esc(r.ips.join(', ')) : ''}`
+      : `未连接（${esc(r.backend || 'unknown')}），请检查授权 Key`;
+    const pre = document.getElementById('tsServeOut');
+    if (pre) { pre.style.display = 'block'; pre.textContent = r.serve || '（尚无端口映射）'; }
+  } catch (e) { st.textContent = '状态获取失败：' + e.message; }
+}
+async function tsServeAdd(id) {
+  const path = (($('#tsPath') || {}).value || '/').trim() || '/';
+  const port = parseInt(($('#tsPort') || {}).value || '', 10);
+  if (!port) return toast('请填写要挂载的本机端口', 'warn');
+  try {
+    await api('/deployments/' + id + '/tailscale/serve', { method: 'POST', body: { path, port } });
+    toast('端口已挂载到 tailnet', 'ok');
+    tsRefresh(id);
+  } catch (e) { toast(e.message, 'bad'); }
+}
+async function tsResetServe(id) {
+  const ok = await confirmModal('清空映射', '会删除该节点上所有 tailscale serve 映射（不影响已部署服务）。', '清空', true);
+  if (!ok) return;
+  try {
+    await api('/deployments/' + id + '/tailscale/serve/reset', { method: 'POST', body: {} });
+    toast('已清空映射', 'ok');
+    tsRefresh(id);
+  } catch (e) { toast(e.message, 'bad'); }
 }
 
 /* ============ 视图：终端会话 ============ */
@@ -4476,6 +4526,9 @@ document.addEventListener('click', async (e) => {
       case 'upgradeDep': return upgradeDeployment(id);
       case 'depVersions': return deploymentVersions(id);
       case 'restartDep': return restartDeployment(id);
+      case 'tsRefresh': return tsRefresh(id);
+      case 'tsServe': return tsServeAdd(id);
+      case 'tsReset': return tsResetServe(id);
       case 'openTunnel': return openTunnelApp(id);
       case 'setDepPort': return setDeploymentPort(id);
       case 'depTasks': return go('#/tasks');

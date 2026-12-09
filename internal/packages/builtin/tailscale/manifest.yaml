@@ -1,0 +1,25 @@
+name: tailscale
+title: Tailscale
+version: "latest"
+category: 网络
+description: 把 VPS 接入你的 tailnet，用 tailnet 内网地址安全访问 Dashboard、Gitea 等本机端口，桌面端/手机端安装 Tailscale 即可。
+image: tailscale/tailscale:latest
+container: opsbox-tailscale
+port: 0
+needs_domain: false
+open_app: false
+memory_mb: 128
+params:
+  - key: auth_key
+    label: 授权 Key
+    secret: true
+    required: true
+    help: 在 Tailscale 管理台 Settings → Keys 生成（建议 reusable + ephemeral）
+  - key: hostname
+    label: 节点名称
+    default: opsbox
+    help: 会作为 MagicDNS 名称，例如 opsbox.tailxxxx.ts.net
+health:
+  type: container
+post:
+  - 'docker exec opsbox-tailscale tailscale status --peers=false 2>&1 | head -5'

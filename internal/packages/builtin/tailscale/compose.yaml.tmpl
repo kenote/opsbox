@@ -1,0 +1,16 @@
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: opsbox-tailscale
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TS_AUTHKEY: '{{ .P "auth_key" }}'
+      TS_HOSTNAME: '{{ .P "hostname" }}'
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: 'true'
+      TS_AUTH_ONCE: 'true'
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+volumes:
+  tailscale-state:

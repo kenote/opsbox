@@ -33,23 +33,10 @@ type fileEntry struct {
 	Raw       string `json:"raw,omitempty"` // FTP：服务器原始路径（base64，兼容 GBK 文件名）
 }
 
-// protectedPrefixes 系统保护目录：其中及其子路径的文件禁止改名/删除/写入/改权限等。
-var protectedPrefixes = []string{
-	"/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32",
-	"/proc", "/sbin", "/sys", "/usr", "/run", "/var/lib", "/opt/opsbox",
-}
-
-// isProtectedPath 判断路径是否位于系统保护目录内（根目录本身也受保护）。
+// isProtectedPath 仅保留根目录本身的保护（根目录不允许改名/删除/写入），
+// 其余系统目录（/etc、/usr、/var 等）不再做保护，交由使用者自行判断。
 func isProtectedPath(p string) bool {
-	if p == "/" {
-		return true
-	}
-	for _, pre := range protectedPrefixes {
-		if p == pre || strings.HasPrefix(p, pre+"/") {
-			return true
-		}
-	}
-	return false
+	return p == "/"
 }
 
 func denyProtected(w http.ResponseWriter, p string) bool {

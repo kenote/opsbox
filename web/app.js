@@ -1682,6 +1682,8 @@ async function viewAppDetail(id) {
           <button class="btn sm" data-act="depTasks" data-id="${d.id}">任务记录</button></div>
         ${adopted || project ? '' : `<div class="list-row"><div class="grow"><b class="small">容器日志</b><div class="small muted">最近 100 行 stdout/stderr</div></div>
           <button class="btn sm" data-act="containerLogs" data-id="${d.id}" data-pkg="${esc(d.pkg)}">查看</button></div>`}
+        ${d.pkg === 'openmausbot' ? `<div class="list-row"><div class="grow"><b class="small">配对码</b><div class="small muted">生成一次性的桌面端 / 手机连接码</div></div>
+          <button class="btn sm" data-act="pairDep" data-id="${d.id}">生成</button></div>` : ''}
         <div class="list-row"><div class="grow"><b class="small">重新部署</b><div class="small muted">按同一参数重跑 compose up</div></div>
           <button class="btn sm" data-act="restartDep" data-id="${d.id}">重启</button></div>
       </div></div>
@@ -4214,6 +4216,54 @@ async function deploymentVersions(id) {
   });
 }
 
+async function openPair(id) {
+  let dep;
+  try { dep = await api('/deployments/' + id); } catch (e) { return toast(e.message); }
+  const mask = openModal({
+    title: '生成配对码 · ' + dep.pkgTitle,
+    body: `
+      <div class="form-grid">
+        <label class="field">有效期
+          <select id="pairTTL"><option value="10m">10 分钟</option><option value="1h" selected>1 小时</option><option value="24h">24 小时</option></select>
+        </label>
+        <label class="field">设备标签<input id="pairLabel" value="OpsBox" placeholder="例如 MacBook"></label>
+      </div>
+      <div class="small muted" style="margin:4px 0 14px">配对码一次性有效；桌面端在「＋ → Connect to another computer」粘贴链接，手机直接扫码。</div>
+      <div id="pairResult"></div>`,
+    footer: `<button class="btn" data-close>关闭</button><button class="btn primary" id="pairGen">生成配对码</button>`,
+  });
+  const gen = async () => {
+    const btn = $('#pairGen', mask);
+    btn.disabled = true; btn.textContent = '生成中…';
+    $('#pairResult', mask).innerHTML = '<div class="muted small">正在生成…</div>';
+    try {
+      const res = await api('/deployments/' + id + '/pair', { method: 'POST', body: { ttl: $('#pairTTL', mask).value, label: $('#pairLabel', mask).value.trim() || 'OpsBox' } });
+      renderPairResult(mask, res);
+    } catch (e) {
+      $('#pairResult', mask).innerHTML = `<div class="small" style="color:var(--danger)">${esc(e.message)}</div>`;
+    }
+    btn.disabled = false; btn.textContent = '重新生成';
+  };
+  $('#pairGen', mask).onclick = gen;
+  gen();
+}
+
+function renderPairResult(mask, res) {
+  const box = $('#pairResult', mask);
+  box.innerHTML = `
+    <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+      ${res.qr ? `<img src="${res.qr}" alt="pairing qr" style="width:164px;height:164px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:12px">` : ''}
+      <div class="grow" style="min-width:220px">
+        <div class="muted small">配对码</div>
+        <div style="font:650 24px/1.35 var(--mono);letter-spacing:3px;margin:2px 0 10px">${esc(res.code)}</div>
+        ${res.link ? `<div class="muted small">配对链接</div><div class="mono small" style="word-break:break-all;margin:2px 0 8px">${esc(res.link)}</div>
+        <button class="btn sm" data-copy="${esc(res.link)}">复制链接</button>` : ''}
+        <button class="btn sm" data-copy="${esc(res.code)}">复制配对码</button>
+      </div>
+    </div>
+    <div class="small muted" style="margin-top:10px">有效期 ${esc(res.ttl || '')}，只能使用一次。</div>`;
+}
+
 async function containerLogs(pkg) {
   if (!S.hosts.length) return;
   // 通过任务接口取容器日志：这里直接创建一个轻量任务不方便，改为跳到最近任务
@@ -4480,6 +4530,7 @@ document.addEventListener('click', async (e) => {
       case 'setDepPort': return setDeploymentPort(id);
       case 'depTasks': return go('#/tasks');
       case 'containerLogs': return containerLogs(el.dataset.pkg);
+      case 'pairDep': return openPair(id);
       case 'editKey': return editKey(id);
       case 'scanKeys': return scanKeys();
       case 'clearKeys': return clearKeys();

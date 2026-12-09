@@ -160,7 +160,11 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
   if (res.status === 401) { showGate(); throw new Error('token 无效'); }
-  if (!res.ok) throw new Error((data && data.error) || text || ('HTTP ' + res.status));
+  if (!res.ok) {
+    const err = new Error((data && data.error) || text || ('HTTP ' + res.status));
+    err.payload = data;
+    throw err;
+  }
   return data;
 }
 
@@ -2615,7 +2619,8 @@ async function openDisks(hostId, mount) {
         } catch (err) {
           el.disabled = false;
           el.textContent = '确认重新挂载';
-          toast(err.message, 'bad');
+          if (err.payload && err.payload.output) showOutput('重新挂载失败', err.payload.output);
+          else toast(err.message, 'bad');
         }
         return;
       }
@@ -2643,7 +2648,8 @@ async function openDisks(hostId, mount) {
         } catch (err) {
           el.disabled = false;
           el.textContent = '确认挂载';
-          toast(err.message, 'bad');
+          if (err.payload && err.payload.output) showOutput('挂载失败', err.payload.output);
+          else toast(err.message, 'bad');
         }
         return;
       }

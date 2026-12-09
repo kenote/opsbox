@@ -578,6 +578,11 @@ func (s *Server) remountDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(req.MountPoint, strings.TrimSuffix(cur, "/")+"/") {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("新挂载点不能位于当前挂载目录 %s 内：卸载后该目录会消失，挂载必然失败，请换到挂载目录之外的路径", cur))
+		return
+	}
+
 	var sb strings.Builder
 	logf := func(format string, args ...any) { sb.WriteString(fmt.Sprintf(format, args...) + "\n") }
 

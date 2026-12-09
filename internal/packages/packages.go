@@ -58,6 +58,7 @@ type Manifest struct {
 	ClientURL      string   `yaml:"client_url" json:"clientUrl"`
 	OpenApp        *bool    `yaml:"open_app" json:"openApp,omitempty"`
 	DataOwner      string   `yaml:"data_owner" json:"dataOwner,omitempty"`
+	Registry       string   `yaml:"registry" json:"registry,omitempty"`
 	Post           []string `yaml:"post" json:"-"`
 }
 

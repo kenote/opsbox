@@ -169,6 +169,17 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	}
 
 	// 3. 拉取并启动
+	if pkg.Registry != "" && strings.TrimSpace(params["registry_token"]) != "" {
+		user := strings.TrimSpace(params["registry_username"])
+		if user == "" {
+			user = "x-access-token"
+		}
+		t.Logf("登录镜像仓库 %s …", pkg.Registry)
+		login := fmt.Sprintf("printf '%%s\\n' %s | docker login %s -u %s --password-stdin", shellQuote(strings.TrimSpace(params["registry_token"])), shellQuote(pkg.Registry), shellQuote(user))
+		if out, err := sshx.Run(client, login); err != nil {
+			t.Logf("镜像仓库登录失败：%s", strings.TrimSpace(out))
+		}
+	}
 	t.Log("拉取镜像（首次可能较慢）…")
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dir)), t); err != nil {
 		// 离线或镜像仓库不可达时，退回本机已缓存的镜像，避免把“网络问题”当成“部署失败”。
@@ -176,6 +187,8 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 			have := sshx.RunSoft(client, fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 && echo HAVE || echo MISSING", shellQuote(pkg.Image)))
 			if strings.TrimSpace(have) == "HAVE" {
 				t.Logf("拉取失败，使用本机已有镜像 %s", pkg.Image)
+			} else if pkg.Registry != "" && strings.TrimSpace(params["registry_token"]) == "" {
+				return fmt.Errorf("拉取镜像失败：该应用使用私有镜像（%s），请在部署参数里填写「镜像仓库 Token」（GitHub PAT，勾选 read:packages）", pkg.Registry)
 			} else {
 				return fmt.Errorf("拉取镜像失败：%v", err)
 			}

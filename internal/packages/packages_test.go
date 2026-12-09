@@ -357,3 +357,12 @@ func TestDataOwnerManifests(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateRegistryManifest(t *testing.T) {
+	p, err := Get("shiqu")
+	if err != nil { t.Fatal(err) }
+	if p.Registry != "ghcr.io" { t.Fatalf("registry = %q", p.Registry) }
+	params, err := p.ResolveParams(map[string]string{"registry_token": "ghp_test"})
+	if err != nil { t.Fatal(err) }
+	if params["registry_token"] != "ghp_test" { t.Fatal("token 未解析") }
+}

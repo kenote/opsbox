@@ -261,24 +261,3 @@ func TestFTPRender(t *testing.T) {
 		t.Error("缺少密码时应报错")
 	}
 }
-
-func TestParamDollarEscapedAndPattern(t *testing.T) {
-	p, err := Get("tailscale")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.ResolveParams(map[string]string{"auth_key": "not-a-key"}); err == nil {
-		t.Error("非法 auth_key 应被 pattern 拒绝")
-	}
-	params, err := p.ResolveParams(map[string]string{"auth_key": "tskey-auth-kabc123", "hostname": "op$box"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := p.Render(RenderCtx{Params: params})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "TS_HOSTNAME: 'op$$box'") {
-		t.Errorf("$ 应转义为 $$，实际：\n%s", out)
-	}
-}

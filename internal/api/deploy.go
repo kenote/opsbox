@@ -252,6 +252,49 @@ func (s *Server) restartDeployment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]any{"taskId": t.ID})
 }
 
+func (s *Server) listDeploymentVersions(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.ListDeploymentVersions(r.Context(), chi.URLParam(r, "id"), 20)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) upgradeDeployment(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Image      string `json:"image"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式不正确")
+		return
+	}
+	t, err := s.Deploy.Upgrade(r.Context(), chi.URLParam(r, "id"), req.Image, req.Passphrase)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"taskId": t.ID})
+}
+
+func (s *Server) rollbackDeployment(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		VersionID  string `json:"versionId"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式不正确")
+		return
+	}
+	t, err := s.Deploy.Rollback(r.Context(), chi.URLParam(r, "id"), req.VersionID, req.Passphrase)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"taskId": t.ID})
+}
+
 // ---------- tasks ----------
 
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {

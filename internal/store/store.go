@@ -100,6 +100,18 @@ CREATE TABLE IF NOT EXISTS deployment (
   last_error TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_dep_host ON deployment(host_id);
+
+CREATE TABLE IF NOT EXISTS deployment_version (
+  id            TEXT PRIMARY KEY,
+  deployment_id TEXT NOT NULL,
+  image         TEXT NOT NULL DEFAULT '',
+  version       TEXT NOT NULL DEFAULT '',
+  compose       TEXT NOT NULL DEFAULT '',
+  params_enc    BLOB,
+  note          TEXT NOT NULL DEFAULT '',
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_depver_dep ON deployment_version(deployment_id);
 `
 
 // Store 是本地的 SQLite 存储。
@@ -623,6 +635,7 @@ func (s *Store) UpdateDeployment(ctx context.Context, d *Deployment) error {
 
 // DeleteDeployment 删除本地部署记录，不影响远端容器与数据。
 func (s *Store) DeleteDeployment(ctx context.Context, id string) error {
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM deployment_version WHERE deployment_id=?`, id)
 	res, err := s.db.ExecContext(ctx, `DELETE FROM deployment WHERE id=?`, id)
 	if err != nil {
 		return err
@@ -636,6 +649,76 @@ func (s *Store) DeleteDeployment(ctx context.Context, id string) error {
 
 func (s *Store) SetDeploymentStatus(ctx context.Context, id, status, lastErr string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, last_error=?, updated_at=? WHERE id=?`, status, lastErr, now(), id)
+	return err
+}
+
+func (s *Store) SetDeploymentVersion(ctx context.Context, id, version string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET version=?, updated_at=? WHERE id=?`, version, now(), id)
+	return err
+}
+
+// DeploymentVersion 是一次升级前的快照：compose 内容 + 镜像 + 版本号，用于回滚。
+type DeploymentVersion struct {
+	ID           string `json:"id"`
+	DeploymentID string `json:"deploymentId"`
+	Image        string `json:"image"`
+	Version      string `json:"version"`
+	Compose      string `json:"-"`
+	ParamsEnc    []byte `json:"-"`
+	Note         string `json:"note"`
+	CreatedAt    int64  `json:"createdAt"`
+}
+
+func (s *Store) AddDeploymentVersion(ctx context.Context, v *DeploymentVersion) error {
+	v.ID = newID()
+	v.CreatedAt = now()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO deployment_version (id, deployment_id, image, version, compose, params_enc, note, created_at)
+VALUES (?,?,?,?,?,?,?,?)`, v.ID, v.DeploymentID, v.Image, v.Version, v.Compose, v.ParamsEnc, v.Note, v.CreatedAt)
+	return err
+}
+
+func (s *Store) ListDeploymentVersions(ctx context.Context, depID string, limit int) ([]DeploymentVersion, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, deployment_id, image, version, note, created_at FROM deployment_version WHERE deployment_id=? ORDER BY created_at DESC LIMIT ?`, depID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DeploymentVersion
+	for rows.Next() {
+		var v DeploymentVersion
+		if err := rows.Scan(&v.ID, &v.DeploymentID, &v.Image, &v.Version, &v.Note, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetDeploymentVersion(ctx context.Context, id string) (*DeploymentVersion, error) {
+	var v DeploymentVersion
+	err := s.db.QueryRowContext(ctx, `SELECT id, deployment_id, image, version, compose, params_enc, note, created_at FROM deployment_version WHERE id=?`, id).
+		Scan(&v.ID, &v.DeploymentID, &v.Image, &v.Version, &v.Compose, &v.ParamsEnc, &v.Note, &v.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &v, err
+}
+
+// PruneDeploymentVersions 只保留最近 keep 条快照。
+func (s *Store) PruneDeploymentVersions(ctx context.Context, depID string, keep int) error {
+	if keep < 1 {
+		keep = 10
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM deployment_version WHERE deployment_id=? AND id NOT IN (
+SELECT id FROM deployment_version WHERE deployment_id=? ORDER BY created_at DESC LIMIT ?)`, depID, depID, keep)
+	return err
+}
+
+func (s *Store) DeleteDeploymentVersions(ctx context.Context, depID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM deployment_version WHERE deployment_id=?`, depID)
 	return err
 }
 

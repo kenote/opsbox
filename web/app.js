@@ -1657,6 +1657,8 @@ async function viewAppDetail(id) {
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
+        ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
+        <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>`}
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
         <button class="btn danger" data-act="delDep" data-id="${d.id}">卸载</button>
       </div></div>
@@ -1673,7 +1675,7 @@ async function viewAppDetail(id) {
         <dt>应用目录</dt><dd class="mono small">${esc(d.dir || '/opt/opsbox/apps/' + d.pkg)}</dd>
         <dt>最近更新</dt><dd>${ago(d.updatedAt)}</dd>
       </dl><div class="hr"></div>
-      <div class="small muted">升级与回滚：容器镜像升级会先备份 compose 与数据目录清单，升级失败自动恢复旧 compose 并重建；备份保留 3 份。该功能在下一阶段接入。</div>
+      <div class="small muted">升级会保存当前 compose 快照（最多 10 份），升级失败自动恢复旧版本；回滚只恢复镜像与 compose，不回滚数据，数据库已迁移的应用通常无法退回旧版本。</div>
       </div></div>
       <div class="card"><div class="card-head"><h3>运维入口</h3></div><div class="card-body">
         <div class="list-row"><div class="grow"><b class="small">部署日志</b><div class="small muted">查看这次部署的完整输出</div></div>
@@ -4154,6 +4156,64 @@ async function restartDeployment(id) {
   } catch (e) { toast(e.message, 'bad'); }
 }
 
+async function upgradeDeployment(id) {
+  let data, host = null;
+  try {
+    data = await api('/deployments/' + id);
+    host = data.deployment && data.deployment.hostId ? await api('/hosts/' + data.deployment.hostId).catch(() => null) : null;
+  } catch (e) { toast(e.message, 'bad'); return; }
+  const d = data.deployment;
+  const cur = (data.package && data.package.image) || '';
+  const mask = openModal({
+    title: '升级 ' + d.pkgTitle,
+    body: `<p class="small muted" style="margin-top:0">替换容器镜像并重建容器。升级前会自动保存 compose 快照，健康检查失败会自动恢复旧版本。</p>
+      <label>目标镜像</label><input class="input" id="upImage" placeholder="${esc(cur || '例如 gitea/gitea:1.23.0')}" autocomplete="off">
+      <div class="small muted" style="margin-top:8px">当前版本 v${esc(d.version || '')}${cur ? ' · 当前镜像 ' + esc(cur) : ''}；数据库类应用升级后通常无法降级回退。</div>`,
+    footer: '<button class="btn" data-close>取消</button><button class="btn pri" id="upGo">开始升级</button>',
+  });
+  mask.querySelector('#upGo').onclick = async () => {
+    const image = mask.querySelector('#upImage').value.trim();
+    if (!image) { toast('请填写目标镜像', 'bad'); return; }
+    let pp = '';
+    if (needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
+    try {
+      const res = await api('/deployments/' + id + '/upgrade', { method: 'POST', body: { image, passphrase: pp } });
+      closeModal();
+      openTaskTerminal(res.taskId, '升级应用', () => route());
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+}
+
+async function deploymentVersions(id) {
+  let list = [], d = null;
+  try {
+    list = await api('/deployments/' + id + '/versions');
+    d = (await api('/deployments/' + id)).deployment;
+  } catch (e) { toast(e.message, 'bad'); return; }
+  const rows = list.length ? list.map((v) => `<div class="list-row"><div class="grow"><b class="small mono">${esc(v.image || '未知镜像')}</b>
+      <div class="small muted">${esc(new Date(v.createdAt * 1000).toLocaleString())} · v${esc(v.version || '')} · ${esc(v.note || '')}</div></div>
+      <button class="btn sm" data-ver="${esc(v.id)}">回滚</button></div>`).join('') : '<div class="empty">还没有快照，升级一次后会自动生成。</div>';
+  const mask = openModal({
+    title: '版本历史',
+    body: `<div class="small muted" style="margin-bottom:10px">回滚只恢复镜像与 compose 配置，不会回滚数据；数据库已迁移过的应用可能无法回退。</div>${rows}`,
+    footer: '<button class="btn" data-close>关闭</button>',
+  });
+  mask.querySelectorAll('[data-ver]').forEach((btn) => {
+    btn.onclick = async () => {
+      const ok = await confirmModal('回滚版本', '将恢复该快照的镜像与 compose 并重建容器。数据不会回滚，可能因数据库版本不兼容而失败。', '回滚', true);
+      if (!ok) return;
+      let pp = '';
+      try {
+        const host = d && d.hostId ? await api('/hosts/' + d.hostId).catch(() => null) : null;
+        if (needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
+        const res = await api('/deployments/' + id + '/rollback', { method: 'POST', body: { versionId: btn.dataset.ver, passphrase: pp } });
+        closeModal();
+        openTaskTerminal(res.taskId, '回滚应用', () => route());
+      } catch (e) { toast(e.message, 'bad'); }
+    };
+  });
+}
+
 async function containerLogs(pkg) {
   if (!S.hosts.length) return;
   // 通过任务接口取容器日志：这里直接创建一个轻量任务不方便，改为跳到最近任务
@@ -4413,6 +4473,8 @@ document.addEventListener('click', async (e) => {
       case 'hostInfo': return loadHostInfo(id, true);
       case 'bootstrap': return bootstrapHost(id);
       case 'installTools': return installTools(id);
+      case 'upgradeDep': return upgradeDeployment(id);
+      case 'depVersions': return deploymentVersions(id);
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);
       case 'setDepPort': return setDeploymentPort(id);

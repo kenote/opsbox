@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -591,6 +592,232 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 		d.Tasks.Record(t, "deployment", dep.ID)
 	}()
 	return t, nil
+}
+
+
+var (
+	imageRefRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{1,200}$`)
+	composeImageRe = regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*['"]?([^'"\s]+)['"]?[ \t]*$`)
+)
+
+func composeImage(compose string) string {
+	if m := composeImageRe.FindStringSubmatch(compose); len(m) > 1 {
+		return m[1]
+	}
+	return ""
+}
+
+func replaceFirstImage(compose, image string) string {
+	done := false
+	return composeImageRe.ReplaceAllStringFunc(compose, func(m string) string {
+		if done {
+			return m
+		}
+		done = true
+		return "    image: " + image
+	})
+}
+
+func imageTag(image string) string {
+	if i := strings.LastIndex(image, "@"); i > 0 {
+		image = image[:i]
+	}
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		return image[i+1:]
+	}
+	return "latest"
+}
+
+func (d *Deployer) connect(host *store.Host, passphrase string) (*ssh.Client, error) {
+	target, err := sshx.TargetFromHost(context.Background(), d.Store, host, passphrase)
+	if err != nil {
+		return nil, err
+	}
+	target.OnHostKey = func(fp string) error {
+		host.HostKeyFP = fp
+		return d.Store.SaveHost(context.Background(), host)
+	}
+	client, _, err := sshx.Dial(target)
+	if err != nil {
+		return nil, fmt.Errorf("SSH 连接失败：%s", friendly(err))
+	}
+	return client, nil
+}
+
+// Upgrade 切换应用镜像并重建容器：先把当前 compose 存为快照，再渲染新 compose、拉取镜像、启动并健康检查。
+func (d *Deployer) Upgrade(ctx context.Context, depID, image, passphrase string) (*task.Task, error) {
+	dep, err := d.Store.GetDeployment(ctx, depID)
+	if err != nil {
+		return nil, errors.New("部署不存在")
+	}
+	host, err := d.Store.GetHost(ctx, dep.HostID)
+	if err != nil {
+		return nil, errors.New("主机不存在")
+	}
+	if dep.Kind == "adopted" || dep.Kind == "project" {
+		return nil, errors.New("该应用不是通过应用市场部署的，暂不支持版本升级")
+	}
+	pkg, err := packages.Get(dep.Pkg)
+	if err != nil {
+		return nil, errors.New("找不到应用包定义")
+	}
+	image = strings.TrimSpace(image)
+	if !imageRefRe.MatchString(image) {
+		return nil, errors.New("镜像地址不合法，例如 gitea/gitea:1.23.0")
+	}
+	t := d.Tasks.Start("upgrade", "升级 "+dep.PkgTitle+" → "+host.Alias, host.ID)
+	go func() {
+		err := d.upgradeRun(context.Background(), dep, host, pkg, image, passphrase, t)
+		t.Finish(err)
+		d.Tasks.Record(t, "deployment", dep.ID)
+	}()
+	return t, nil
+}
+
+func (d *Deployer) upgradeRun(ctx context.Context, dep *store.Deployment, host *store.Host, pkg *packages.Package, image, passphrase string, t *task.Task) error {
+	client, err := d.connect(host, passphrase)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	composePath := path.Join(dep.Dir, "compose.yaml")
+	cur, err := sshx.Run(client, "cat "+shellQuote(composePath))
+	if err != nil {
+		return fmt.Errorf("读取当前 compose 失败：%v", err)
+	}
+	curImage := composeImage(cur)
+	if curImage == "" {
+		curImage = pkg.Image
+	}
+	if strings.TrimSpace(curImage) == image {
+		return fmt.Errorf("目标镜像与当前一致（%s），无需升级", image)
+	}
+	if err := d.Store.AddDeploymentVersion(ctx, &store.DeploymentVersion{
+		DeploymentID: dep.ID, Image: curImage, Version: dep.Version, Compose: cur, ParamsEnc: dep.ParamsEnc, Note: "升级前快照",
+	}); err != nil {
+		return fmt.Errorf("保存快照失败：%v", err)
+	}
+	t.Logf("已保存升级前快照（%s）", curImage)
+
+	params := DecryptParams(d.Store, dep)
+	compose, err := pkg.Render(packages.RenderCtx{Domain: dep.Domain, Port: dep.Port, Host: host.IP, Image: image, Container: pkg.Container, Params: params})
+	if err != nil {
+		return fmt.Errorf("渲染 compose 失败：%v", err)
+	}
+	compose = replaceFirstImage(compose, image)
+	if image == "" || !strings.Contains(compose, "image: "+image) {
+		return errors.New("升级失败：无法在 compose 中定位镜像行")
+	}
+	t.Logf("升级镜像：%s → %s", curImage, image)
+	if err := writeRemote(client, composePath, compose, "600"); err != nil {
+		return err
+	}
+
+	t.Log("拉取新镜像…")
+	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dep.Dir)), t); err != nil {
+		have := sshx.RunSoft(client, fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 && echo HAVE || echo MISSING", shellQuote(image)))
+		if !strings.Contains(have, "HAVE") {
+			return fmt.Errorf("拉取镜像失败：%v", err)
+		}
+		t.Logf("拉取失败，使用本机已有镜像 %s", image)
+	}
+	t.Log("重建容器…")
+	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
+		return fmt.Errorf("启动失败：%v", err)
+	}
+	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); err != nil {
+		t.Log("升级后健康检查失败，正在恢复升级前的版本…")
+		if werr := writeRemote(client, composePath, cur, "600"); werr == nil {
+			if uerr := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); uerr == nil {
+				if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); herr != nil {
+					t.Logf("恢复失败：%v", herr)
+				} else {
+					t.Log("已恢复升级前版本")
+				}
+			}
+		}
+		return err
+	}
+	if err := d.Store.SetDeploymentVersion(ctx, dep.ID, imageTag(image)); err != nil {
+		return err
+	}
+	dep.Status = "running"
+	dep.LastError = ""
+	_ = d.Store.UpdateDeployment(ctx, dep)
+	_ = d.Store.PruneDeploymentVersions(ctx, dep.ID, 10)
+	t.Log("升级完成")
+	return nil
+}
+
+// Rollback 把 compose 恢复到某次升级前的快照，并重建容器。
+func (d *Deployer) Rollback(ctx context.Context, depID, versionID, passphrase string) (*task.Task, error) {
+	dep, err := d.Store.GetDeployment(ctx, depID)
+	if err != nil {
+		return nil, errors.New("部署不存在")
+	}
+	host, err := d.Store.GetHost(ctx, dep.HostID)
+	if err != nil {
+		return nil, errors.New("主机不存在")
+	}
+	ver, err := d.Store.GetDeploymentVersion(ctx, versionID)
+	if err != nil || ver.DeploymentID != dep.ID {
+		return nil, errors.New("版本快照不存在")
+	}
+	pkg, err := packages.Get(dep.Pkg)
+	if err != nil {
+		return nil, errors.New("找不到应用包定义")
+	}
+	t := d.Tasks.Start("rollback", "回滚 "+dep.PkgTitle+" → "+host.Alias, host.ID)
+	go func() {
+		err := d.rollbackRun(context.Background(), dep, host, pkg, ver, passphrase, t)
+		t.Finish(err)
+		d.Tasks.Record(t, "deployment", dep.ID)
+	}()
+	return t, nil
+}
+
+func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host *store.Host, pkg *packages.Package, ver *store.DeploymentVersion, passphrase string, t *task.Task) error {
+	client, err := d.connect(host, passphrase)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	composePath := path.Join(dep.Dir, "compose.yaml")
+	cur, _ := sshx.Run(client, "cat "+shellQuote(composePath))
+	t.Logf("回滚到 %s（%s）", ver.Image, time.Unix(ver.CreatedAt, 0).Format("2006-01-02 15:04"))
+	if err := writeRemote(client, composePath, ver.Compose, "600"); err != nil {
+		return err
+	}
+	t.Log("重建容器…")
+	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dep.Dir)), t); err != nil {
+		t.Logf("拉取失败，继续尝试本机镜像：%v", err)
+	}
+	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
+		return fmt.Errorf("启动失败：%v", err)
+	}
+	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); err != nil {
+		if strings.TrimSpace(cur) != "" {
+			t.Log("回滚失败，正在恢复回滚前的版本…")
+			if werr := writeRemote(client, composePath, cur, "600"); werr == nil {
+				if uerr := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); uerr == nil {
+					if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); herr != nil {
+						t.Logf("恢复失败：%v", herr)
+					} else {
+						t.Log("已恢复回滚前版本")
+					}
+				}
+			}
+		}
+		return err
+	}
+	if err := d.Store.SetDeploymentVersion(ctx, dep.ID, ver.Version); err != nil {
+		return err
+	}
+	dep.Status = "running"
+	dep.LastError = ""
+	_ = d.Store.UpdateDeployment(ctx, dep)
+	t.Log("回滚完成")
+	return nil
 }
 
 // ---------- 辅助 ----------

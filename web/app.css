@@ -1,0 +1,10 @@
+
+/* 密码框显示/隐藏 */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-right: 40px; box-sizing: border-box; }
+.pw-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 6px; padding: 0; }
+.pw-eye:hover { background: var(--bg); color: var(--ink); }
+.pw-eye svg { width: 16px; height: 16px; }
+.pw-eye .eye-off { display: none; }
+.pw-eye.on .eye-off { display: block; }
+.pw-eye.on .eye-on { display: none; }

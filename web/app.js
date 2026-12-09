@@ -4556,3 +4556,44 @@ function openFTPUserModal(dep, users, existing, done) {
     } catch (e) { toast(e.message, 'bad'); }
   };
 }
+
+/* 所有密码框加「眼睛」：点击切换明文/密文 */
+(function setupPasswordEyes() {
+  if (window.__pwEyesReady) return;
+  window.__pwEyesReady = true;
+  const tr = window.opsboxT || ((s) => s);
+  const EYE_ON = '<svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+  const enhance = (input) => {
+    if (!input || input.dataset.pwEye) return;
+    input.dataset.pwEye = '1';
+    const wrap = document.createElement('span');
+    wrap.className = 'pw-wrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-eye';
+    btn.title = tr('显示密码');
+    btn.setAttribute('aria-label', tr('显示密码'));
+    btn.innerHTML = EYE_ON + EYE_OFF;
+    btn.onclick = (ev) => {
+      ev.preventDefault();
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.classList.toggle('on', show);
+      btn.title = show ? tr('隐藏密码') : tr('显示密码');
+      btn.setAttribute('aria-label', btn.title);
+    };
+    wrap.appendChild(btn);
+  };
+  const apply = (root) => {
+    if (!root || root.nodeType !== 1) return;
+    if (root.matches && root.matches('input[type="password"]')) enhance(root);
+    if (root.querySelectorAll) root.querySelectorAll('input[type="password"]').forEach(enhance);
+  };
+  apply(document.body);
+  new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) { if (n.nodeType === 1) apply(n); }
+  }).observe(document.body, { childList: true, subtree: true });
+})();

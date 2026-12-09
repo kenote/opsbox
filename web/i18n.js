@@ -25,6 +25,8 @@
     '重启': 'Reboot',
     '部署基础环境': 'Bootstrap',
     '删除': 'Delete',
+    '显示密码': 'Show password',
+    '隐藏密码': 'Hide password',
     '概览': 'Overview',
     '磁盘管理': 'Disks',
     '容器管理': 'Containers',

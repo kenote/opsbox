@@ -553,9 +553,12 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 				return fmt.Errorf("SSH 连接失败：%s", friendly(err))
 			}
 			defer client.Close()
-			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose restart", shellQuote(dep.Dir)), t); err != nil {
+			// 用 up -d 而不是 restart：compose 文件（environment/镜像/端口等）改动后
+			// 只有 up -d 才会按新配置重建容器，restart 只是在旧容器里停起进程。
+			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
 				return err
 			}
+			t.Log("已按当前 compose 应用变更")
 			if dep.Kind == "project" {
 				var meta struct {
 					ConfigFile string `json:"configFile"`
@@ -564,7 +567,7 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 				if meta.ConfigFile == "" {
 					return errors.New("项目缺少 compose 配置路径")
 				}
-				if err := streamCmd(client, fmt.Sprintf("docker compose -f %s restart 2>&1", shellQuote(meta.ConfigFile)), t); err != nil {
+				if err := streamCmd(client, fmt.Sprintf("docker compose -f %s up -d --remove-orphans 2>&1", shellQuote(meta.ConfigFile)), t); err != nil {
 					return err
 				}
 				t.Logf("Compose 项目已重启")

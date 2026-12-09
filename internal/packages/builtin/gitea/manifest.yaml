@@ -24,6 +24,10 @@ params:
     secret: true
     generate: true
     help: 自动生成，用于会话与 JWT 签名
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用应用目录下的 ./data；填绝对路径（如 /mnt/data/app）可放到指定位置
+    pattern: ^/.*
 health:
   type: http
   path: /api/healthz

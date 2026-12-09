@@ -16,7 +16,7 @@ services:
     ports:
       - '{{ if .Domain }}127.0.0.1{{ else }}0.0.0.0{{ end }}:{{ .Port }}:8080'
     volumes:
-      - ./data:/data
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/data"{{ else }}./data:/data{{ end }}
 
   edge:
     image: caddy:2.10.2

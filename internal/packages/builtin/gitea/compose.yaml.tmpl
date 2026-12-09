@@ -20,5 +20,5 @@ services:
       - '{{ if .Domain }}127.0.0.1{{ else }}0.0.0.0{{ end }}:{{ .Port }}:3000'
       - '0.0.0.0:{{ .P "ssh_port" }}:22'
     volumes:
-      - ./data:/data
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/data"{{ else }}./data:/data{{ end }}
       - /etc/timezone:/etc/timezone:ro

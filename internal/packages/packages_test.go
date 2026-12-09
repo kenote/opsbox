@@ -297,3 +297,51 @@ func TestJoplinRender(t *testing.T) {
 		t.Errorf("无域名时 APP_BASE_URL 应使用主机 IP\n%s", outNoDomain)
 	}
 }
+
+func TestDataDirVolumeBind(t *testing.T) {
+	cases := []struct {
+		pkg, dst string
+	}{
+		{"joplin", "/var/lib/postgresql/data"},
+		{"hermes-agent", "/opt/data"},
+		{"wireguard", "/etc/wireguard"},
+		{"gitea", "/data"},
+		{"ftp", "/ftp"},
+		{"openmausbot", "/data"},
+	}
+	for _, c := range cases {
+		p, err := Get(c.pkg)
+		if err != nil {
+			t.Fatalf("%s: %v", c.pkg, err)
+		}
+		extra := map[string]string{"data_dir": "/mnt/data/" + c.pkg}
+		switch c.pkg {
+		case "ftp":
+			extra["password"] = "test123"
+		case "wireguard":
+			extra["wg_host"] = "vpn.example.com"
+			extra["admin_password"] = "test123"
+		case "hermes-agent":
+			extra["dashboard_password"] = "test1234"
+		}
+		params, err := p.ResolveParams(extra)
+		if err != nil {
+			t.Fatalf("%s: %v", c.pkg, err)
+		}
+		out, err := p.Render(RenderCtx{Domain: "x.example.com", Port: 22300, Host: "203.0.113.10", Image: p.Image, Container: p.Container, Params: params})
+		if err != nil {
+			t.Fatalf("%s: %v", c.pkg, err)
+		}
+		sub := ""
+		if c.pkg == "joplin" {
+			sub = "/postgres"
+		}
+		want := "/mnt/data/" + c.pkg + sub + ":" + c.dst
+		if !strings.Contains(out, want) {
+			t.Errorf("%s 应为 bind 挂载 %q\n%s", c.pkg, want, out)
+		}
+		if _, err := p.ResolveParams(map[string]string{"data_dir": "relative/path"}); err == nil {
+			t.Errorf("%s: 相对路径应被 pattern 拒绝", c.pkg)
+		}
+	}
+}

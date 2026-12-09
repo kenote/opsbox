@@ -14,4 +14,4 @@ services:
       - '{{ .Port }}:21'
       - '{{ .P "pasv_min" }}-{{ .P "pasv_max" }}:{{ .P "pasv_min" }}-{{ .P "pasv_max" }}'
     volumes:
-      - ./data:/ftp
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/ftp"{{ else }}./data:/ftp{{ end }}

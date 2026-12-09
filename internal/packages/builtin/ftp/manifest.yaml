@@ -26,6 +26,10 @@ params:
     label: 被动端口结束
     default: "30009"
     help: 与起始端口组成被动模式端口段
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用应用目录下的 ./data；填绝对路径（如 /mnt/data/app）可放到指定位置
+    pattern: ^/.*
 open_app: false
 health:
   type: container

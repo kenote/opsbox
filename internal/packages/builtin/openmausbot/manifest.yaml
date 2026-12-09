@@ -9,7 +9,11 @@ port: 8080
 needs_domain: false
 optional_domain: true
 memory_mb: 4096
-params: []
+params:
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用应用目录下的 ./data；填绝对路径（如 /mnt/data/app）可放到指定位置
+    pattern: ^/.*
 health:
   type: http
   path: /api/health

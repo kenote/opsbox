@@ -14,6 +14,10 @@ params:
     secret: true
     generate: true
     help: 自动生成，PostgreSQL 内部使用，无需记录
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/app）把数据放到指定目录
+    pattern: ^/.*
 health:
   type: http
   path: /api/ping

@@ -17,6 +17,6 @@ services:
       HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: '{{ .P "dashboard_password" }}'
       HERMES_DASHBOARD_BASIC_AUTH_SECRET: '{{ .P "dashboard_secret" }}'
     volumes:
-      - 'hermes-data:/opt/data'
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/opt/data"{{ else }}"hermes-data:/opt/data"{{ end }}
 volumes:
   hermes-data:

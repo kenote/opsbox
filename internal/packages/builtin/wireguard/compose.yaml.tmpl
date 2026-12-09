@@ -18,7 +18,7 @@ services:
       PORT: '51821'
       LANG: zh
     volumes:
-      - 'wireguard-data:/etc/wireguard'
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/etc/wireguard"{{ else }}"wireguard-data:/etc/wireguard"{{ end }}
     cap_add:
       - NET_ADMIN
       - SYS_MODULE

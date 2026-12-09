@@ -28,7 +28,7 @@ services:
       POSTGRES_USER: "joplin"
       POSTGRES_PASSWORD: "{{ .P "pg_password" }}"
     volumes:
-      - joplin-db:/var/lib/postgresql/data
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}/postgres:/var/lib/postgresql/data"{{ else }}joplin-db:/var/lib/postgresql/data{{ end }}
     labels:
       opsbox.managed: "true"
 

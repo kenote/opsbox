@@ -26,6 +26,10 @@ params:
   - key: default_dns
     label: 客户端默认 DNS
     default: 1.1.1.1
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/app）把数据放到指定目录
+    pattern: ^/.*
 health:
   type: http
   path: /

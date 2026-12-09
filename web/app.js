@@ -161,7 +161,12 @@ async function api(path, opts = {}) {
   try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
   if (res.status === 401) { showGate(); throw new Error('token 无效'); }
   if (!res.ok) {
-    const err = new Error((data && data.error) || text || ('HTTP ' + res.status));
+    let msg = (data && data.error) || text || ('HTTP ' + res.status);
+    if (data && data.output) {
+      const lines = String(data.output).split('\n').map((x) => x.trim()).filter(Boolean).filter((x) => !x.startsWith('{"level"'));
+      if (lines.length) msg += '：' + lines[lines.length - 1].slice(0, 240);
+    }
+    const err = new Error(msg);
     err.payload = data;
     throw err;
   }
@@ -3789,7 +3794,7 @@ async function openSites(hostId, mount) {
           <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer"><input type="checkbox" id="sStream" style="width:auto;margin:0"> 流式转发（SSE：关闭缓冲、超时 1h）</label>
         </div>
         <div style="margin-top:8px"><label>请求体上限 max_size（可选，如 100GB）</label><input id="sMaxBody" placeholder="留空表示不限制"></div>
-        <div style="margin-top:8px"><label>附加指令（追加到站点块内，每行一条）</label><textarea id="sExtra" rows="4" placeholder="header X-Frame-Options DENY"></textarea></div>
+        <div style="margin-top:8px"><label>附加指令（追加到站点块内，每行一条 Caddy 指令）</label><textarea id="sExtra" rows="4" placeholder='header X-Frame-Options "DENY"'></textarea></div>
       </details>
       <div class="small muted" style="margin:8px 0 12px">域名需已解析到这台 VPS，且 80/443 已放行，Caddy 会自动申请证书；也可用 IP:端口（如 203.0.113.10:8080）走明文 HTTP，端口会自动开在 Caddy 容器上，记得在防火墙/云安全组放行。静态站点：zip 会解压到内容目录，index.html 放在根目录即可访问。</div>
       <div style="display:flex;justify-content:flex-end;gap:8px">

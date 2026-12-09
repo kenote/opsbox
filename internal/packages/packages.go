@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"text/template"
@@ -30,6 +31,7 @@ type Param struct {
 	Secret   bool   `yaml:"secret" json:"secret,omitempty"`
 	Generate bool   `yaml:"generate" json:"generate,omitempty"`
 	Hidden   bool   `yaml:"hidden" json:"hidden,omitempty"`
+	Pattern  string `yaml:"pattern" json:"pattern,omitempty"` // 校验用正则（可选）
 	Help     string `yaml:"help" json:"help,omitempty"`
 }
 
@@ -307,7 +309,10 @@ type RenderCtx struct {
 	Params    map[string]string
 }
 
-func (c RenderCtx) P(key string) string { return c.Params[key] }
+// P 返回参数值；$ 会被 compose 当成变量插值，这里转义成字面量。
+func (c RenderCtx) P(key string) string {
+	return strings.ReplaceAll(c.Params[key], "$", "$$")
+}
 
 // Render 渲染 Compose 模板。
 func (p *Package) Render(c RenderCtx) (string, error) {
@@ -333,6 +338,18 @@ func (p *Package) ResolveParams(in map[string]string) (map[string]string, error)
 	for _, prm := range p.Params {
 		if prm.Required && strings.TrimSpace(out[prm.Key]) == "" {
 			return nil, fmt.Errorf("参数「%s」必填", prm.Label)
+		}
+	}
+	for _, prm := range p.Params {
+		if prm.Pattern == "" {
+			continue
+		}
+		re, err := regexp.Compile(prm.Pattern)
+		if err != nil {
+			continue
+		}
+		if v := strings.TrimSpace(out[prm.Key]); v != "" && !re.MatchString(v) {
+			return nil, fmt.Errorf("参数「%s」格式不正确", prm.Label)
 		}
 	}
 	return out, nil

@@ -108,21 +108,25 @@ var (
 	siteRootBody = regexp.MustCompile(`(?m)^\s*root\s+\*\s+(\S+)`)
 	maxSizeRe    = regexp.MustCompile(`max_size\s+([^\s}]+)`)
 	maxBodyRe    = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$`)
+	corsOriginRe = regexp.MustCompile(`Access-Control-Allow-Origin "([^"]+)"`)
+	corsURLRe    = regexp.MustCompile(`^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?$`)
 )
 
 type siteRule struct {
-	Name     string   `json:"name"`
-	Domain   string   `json:"domain"`
-	Type     string   `json:"type"`
-	Upstream string   `json:"upstream"`
-	Root     string   `json:"root"`
-	Allowed  []string `json:"allowed,omitempty"`
-	Browse   bool     `json:"browse,omitempty"`
-	Encode   bool     `json:"encode,omitempty"`
-	MaxBody  string   `json:"maxBody,omitempty"`
-	Stream   bool     `json:"stream,omitempty"`
-	Extra    string   `json:"extra,omitempty"`
-	File     string   `json:"file"`
+	Name            string   `json:"name"`
+	Domain          string   `json:"domain"`
+	Type            string   `json:"type"`
+	Upstream        string   `json:"upstream"`
+	Root            string   `json:"root"`
+	Allowed         []string `json:"allowed,omitempty"`
+	Browse          bool     `json:"browse,omitempty"`
+	Encode          bool     `json:"encode,omitempty"`
+	MaxBody         string   `json:"maxBody,omitempty"`
+	Stream          bool     `json:"stream,omitempty"`
+	Extra           string   `json:"extra,omitempty"`
+	CORSOrigin      string   `json:"corsOrigin,omitempty"`
+	CORSCredentials bool     `json:"corsCredentials,omitempty"`
+	File            string   `json:"file"`
 }
 
 func siteName(domain string) string { return strings.ToLower(domain) }
@@ -206,10 +210,12 @@ func logBlock(domain string) string {
 
 // siteOpts 是站点级的高级选项（压缩、请求体上限、SSE、附加指令）。
 type siteOpts struct {
-	Encode  bool
-	MaxBody string
-	Stream  bool
-	Extra   string
+	Encode          bool
+	MaxBody         string
+	Stream          bool
+	Extra           string
+	CORSOrigin      string
+	CORSCredentials bool
 }
 
 func extraBlock(extra string) string {
@@ -222,6 +228,28 @@ func extraBlock(extra string) string {
 		b.WriteString("\t" + line + "\n")
 	}
 	b.WriteString("\t# opsbox-extra-end\n")
+	return b.String()
+}
+
+// corsBlock 生成跨域响应头与 OPTIONS 预检处理。
+func corsBlock(o siteOpts) string {
+	origin := strings.TrimSpace(o.CORSOrigin)
+	if origin == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\t# opsbox-cors-begin\n")
+	b.WriteString("\theader {\n")
+	b.WriteString("\t\tAccess-Control-Allow-Origin \"" + origin + "\"\n")
+	if o.CORSCredentials {
+		b.WriteString("\t\tAccess-Control-Allow-Credentials \"true\"\n")
+	}
+	b.WriteString("\t\tAccess-Control-Allow-Headers \"Content-Type, Authorization, X-Requested-With, Accept\"\n")
+	b.WriteString("\t\tAccess-Control-Allow-Methods \"GET, POST, PUT, PATCH, DELETE, OPTIONS\"\n")
+	b.WriteString("\t}\n")
+	b.WriteString("\t@opsbox_cors_preflight method OPTIONS\n")
+	b.WriteString("\trespond @opsbox_cors_preflight 204\n")
+	b.WriteString("\t# opsbox-cors-end\n")
 	return b.String()
 }
 
@@ -244,6 +272,7 @@ func renderSite(domain, upstream string, allowed []string, o siteOpts) string {
 	if o.MaxBody != "" {
 		b.WriteString("\trequest_body {\n\t\tmax_size " + o.MaxBody + "\n\t}\n")
 	}
+	b.WriteString(corsBlock(o))
 	b.WriteString(extraBlock(o.Extra))
 	b.WriteString(logBlock(domain))
 	b.WriteString("}\n")
@@ -316,6 +345,16 @@ func parseSiteFiles(out string) []siteRule {
 		cur.Stream = strings.Contains(content, "flush_interval -1")
 		if m := maxSizeRe.FindStringSubmatch(content); len(m) == 2 {
 			cur.MaxBody = m[1]
+		}
+		if i := strings.Index(content, "# opsbox-cors-begin"); i >= 0 {
+			rest := content[i:]
+			if j := strings.Index(rest, "# opsbox-cors-end"); j >= 0 {
+				block := rest[:j]
+				if m := corsOriginRe.FindStringSubmatch(block); len(m) == 2 {
+					cur.CORSOrigin = m[1]
+				}
+				cur.CORSCredentials = strings.Contains(block, "Access-Control-Allow-Credentials \"true\"")
+			}
 		}
 		if i := strings.Index(content, "# opsbox-extra-begin\n"); i >= 0 {
 			rest := content[i+len("# opsbox-extra-begin\n"):]
@@ -428,25 +467,37 @@ func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Domain     string `json:"domain"`
-		Type       string `json:"type"`
-		Upstream   string `json:"upstream"`
-		Root       string `json:"root"`
-		Allowed    string `json:"allowed"`
-		Browse     bool   `json:"browse"`
-		Encode     bool   `json:"encode"`
-		MaxBody    string `json:"maxBody"`
-		Stream     bool   `json:"stream"`
-		Extra      string `json:"extra"`
-		OldDomain  string `json:"oldDomain"`
-		Passphrase string `json:"passphrase"`
+		Domain      string `json:"domain"`
+		Type        string `json:"type"`
+		Upstream    string `json:"upstream"`
+		Root        string `json:"root"`
+		Allowed     string `json:"allowed"`
+		Browse      bool   `json:"browse"`
+		Encode      bool   `json:"encode"`
+		MaxBody     string `json:"maxBody"`
+		Stream      bool   `json:"stream"`
+		Extra       string `json:"extra"`
+		CORSOrigin  string `json:"corsOrigin"`
+		CORSCredits bool   `json:"corsCredentials"`
+		OldDomain   string `json:"oldDomain"`
+		Passphrase  string `json:"passphrase"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	upstream := strings.TrimSpace(req.Upstream)
-	opts := siteOpts{Encode: req.Encode, MaxBody: strings.TrimSpace(req.MaxBody), Stream: req.Stream, Extra: strings.TrimRight(req.Extra, "\n")}
+	opts := siteOpts{Encode: req.Encode, MaxBody: strings.TrimSpace(req.MaxBody), Stream: req.Stream, Extra: strings.TrimRight(req.Extra, "\n"), CORSOrigin: strings.TrimSpace(req.CORSOrigin), CORSCredentials: req.CORSCredits}
+	if opts.CORSOrigin != "" {
+		if opts.CORSOrigin == "*" && opts.CORSCredentials {
+			writeErr(w, http.StatusBadRequest, "允许凭据时来源不能是 *，请填具体域名，例如 https://app.example.com")
+			return
+		}
+		if opts.CORSOrigin != "*" && !corsURLRe.MatchString(opts.CORSOrigin) {
+			writeErr(w, http.StatusBadRequest, "跨域来源格式不对：填 * 或完整来源，例如 https://app.example.com")
+			return
+		}
+	}
 	if opts.MaxBody != "" && !maxBodyRe.MatchString(opts.MaxBody) {
 		writeErr(w, http.StatusBadRequest, "max_size 写法不合法，例如 100GB、512MB，留空表示不限制")
 		return

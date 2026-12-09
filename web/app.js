@@ -2493,7 +2493,7 @@ async function openDisks(hostId, mount) {
             <td class="small num">${d.hasUsage ? fmtBytes(d.used) : '—'}</td>
             <td class="small num">${d.hasUsage ? fmtBytes(d.avail) : '—'}</td>
             <td style="width:150px;min-width:130px">${d.hasUsage ? `<div class="bar ${barClass(d.usedPct)}"><i style="width:${pct(d.usedPct)}%"></i></div><span class="small muted num">${(d.usedPct || 0).toFixed(0)}%</span>` : '<span class="small muted">—</span>'}</td>
-            <td class="r" style="white-space:nowrap"><button class="btn sm" data-dsk="expand" data-dev="${esc(d.path)}" ${(expandable(d) && d.canExpand) ? '' : `disabled title="${expandable(d) ? '磁盘已无未分配空间，请先在云控制台扩容云盘' : '该文件系统不支持在线扩容'}"`}>扩容</button> <button class="btn sm" data-dsk="remount" data-dev="${esc(d.path)}" data-cur="${esc(d.mountpoint)}" ${['/', '/boot', '/boot/efi', '/usr', '/var', '/etc', '/opt/opsbox', '/tmp', '/root', '/home'].includes(d.mountpoint) ? 'disabled title="系统目录不允许重新挂载"' : ''}>重新挂载</button></td></tr>`).join('')}
+            <td class="r" style="white-space:nowrap"><button class="btn sm" data-dsk="expand" data-dev="${esc(d.path)}" ${(expandable(d) && d.canExpand) ? '' : `disabled title="${expandable(d) ? '磁盘已无未分配空间，请先在云控制台扩容云盘' : '该文件系统不支持在线扩容'}"`}>扩容</button> <button class="btn sm" data-dsk="remount" data-dev="${esc(d.path)}" data-cur="${esc(d.mountpoint)}" ${['/', '/boot', '/boot/efi', '/usr', '/var', '/etc', '/opt/opsbox', '/tmp', '/root', '/home'].includes(d.mountpoint) ? 'disabled title="系统目录不允许重新挂载"' : ''}>重新挂载</button> <button class="btn sm" data-dsk="unmount" data-dev="${esc(d.path)}" data-cur="${esc(d.mountpoint)}" ${['/', '/boot', '/boot/efi', '/usr', '/var', '/etc', '/opt/opsbox', '/tmp', '/root', '/home'].includes(d.mountpoint) ? 'disabled title="系统目录不允许卸载"' : ''}>卸载</button></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="card-body muted small">没有已挂载磁盘</div>'}
       </div>
       <div class="card" style="margin-bottom:14px"><div class="card-head"><h3>交换区</h3><span class="hint">${swaps.length}</span><span class="grow"></span><button class="btn sm" data-dsk="swapAdd">添加交换区</button></div>
@@ -2560,6 +2560,21 @@ async function openDisks(hostId, mount) {
       </div>`;
   };
 
+  const unmountForm = (d) => {
+    body.innerHTML = `
+      <div class="small muted" style="margin-bottom:12px">将卸载 ${esc(d.path)}（当前挂载在 ${esc(d.mountpoint)}）。磁盘上的数据不会删除，但正在使用该目录的程序会立即失去数据。</div>
+      <div class="list-row"><div class="grow"><b class="small">同时移除 /etc/fstab 自动挂载项</b>
+        <div class="small muted">移除后重启不会自动挂载；以后可在「可挂载设备」里重新挂载</div></div>
+        <input type="checkbox" id="dUnFstab" checked></div>
+      <div class="list-row"><div class="grow"><b class="small">强制（lazy）卸载</b>
+        <div class="small muted">设备被占用时也继续，目录会稍后才真正释放；可能导致数据损坏</div></div>
+        <input type="checkbox" id="dUnForce"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="btn" data-dsk="cancel">返回</button>
+        <button class="btn pri" data-dsk="submitUnmount" data-dev="${esc(d.path)}" data-cur="${esc(d.mountpoint)}">确认卸载</button>
+      </div>`;
+  };
+
   const showOutput = (title, text) => {
     body.innerHTML = `<div class="card"><div class="card-head"><h3>${esc(title)}</h3></div>
       <div class="card-body"><pre class="small" style="max-height:50vh;overflow:auto;white-space:pre-wrap;margin:0">${esc(text || '(无输出)')}</pre></div></div>
@@ -2593,6 +2608,33 @@ async function openDisks(hostId, mount) {
       }
       if (op === 'cancel' || op === 'back') { renderList(); return; }
       if (op === 'reload') { await refresh(); loadHostInfo(host.id, false, true, pp); return; }
+      if (op === 'unmount') {
+        const d = devs.find((x) => x.path === devPath);
+        if (!d) { toast('设备不存在，请刷新', 'bad'); return; }
+        unmountForm(d);
+        return;
+      }
+      if (op === 'submitUnmount') {
+        if (!await confirmModal('卸载磁盘', `确定卸载 ${devPath}？正在使用该目录的程序会立即失去数据。`, '确认卸载', true)) return;
+        el.disabled = true;
+        el.textContent = '卸载中…';
+        toast('正在卸载，请稍候…');
+        try {
+          const r = await api(`/hosts/${host.id}/disks/unmount`, { method: 'POST', body: {
+            passphrase: pp, device: devPath,
+            force: mask.querySelector('#dUnForce').checked,
+            removeFstab: mask.querySelector('#dUnFstab').checked,
+          } });
+          showOutput('卸载完成', r.output);
+          loadHostInfo(host.id, false, true, pp);
+        } catch (err) {
+          el.disabled = false;
+          el.textContent = '确认卸载';
+          if (err.payload && err.payload.output) showOutput('卸载失败', err.payload.output);
+          else toast(err.message, 'bad');
+        }
+        return;
+      }
       if (op === 'remount') {
         const d = devs.find((x) => x.path === devPath);
         if (!d) { toast('设备不存在，请刷新', 'bad'); return; }

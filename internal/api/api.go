@@ -180,6 +180,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/swap/apply", s.swapApply)
 		r.Post("/hosts/{id}/disks/mount", s.mountDisk)
 		r.Post("/hosts/{id}/disks/remount", s.remountDisk)
+		r.Post("/hosts/{id}/disks/unmount", s.unmountDisk)
 		r.Post("/hosts/{id}/disks/expand", s.expandDisk)
 
 		r.Get("/token", s.getToken)

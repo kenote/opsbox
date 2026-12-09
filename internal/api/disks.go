@@ -648,3 +648,91 @@ func (s *Server) remountDisk(w http.ResponseWriter, r *http.Request) {
 	s.log(r.Context(), "host.disk.remount", "host", h.ID, req.Device+" "+cur+" → "+req.MountPoint, "ok", 0)
 	writeJSON(w, http.StatusOK, map[string]string{"output": strings.TrimSpace(sb.String())})
 }
+
+// unmountDisk 卸载已挂载的设备，可选强制（lazy）卸载与移除 /etc/fstab 自动挂载项。
+func (s *Server) unmountDisk(w http.ResponseWriter, r *http.Request) {
+	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	var req struct {
+		Device      string `json:"device"`
+		Passphrase  string `json:"passphrase"`
+		Force       bool   `json:"force"`
+		RemoveFstab bool   `json:"removeFstab"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !diskDevRe.MatchString(req.Device) {
+		writeErr(w, http.StatusBadRequest, "设备路径不合法")
+		return
+	}
+	cl, ok := s.diskDial(w, r, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+
+	var dev *diskDev
+	for _, d := range s.diskList(cl) {
+		if d.Path == req.Device {
+			dd := d
+			dev = &dd
+			break
+		}
+	}
+	if dev == nil {
+		writeErr(w, http.StatusBadRequest, "设备不存在")
+		return
+	}
+	cur := strings.TrimSpace(dev.MountPoint)
+	if cur == "" || cur == "[SWAP]" {
+		writeErr(w, http.StatusBadRequest, "设备当前没有挂载")
+		return
+	}
+	if diskProtect[cur] {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("%s 属于系统目录，禁止卸载", cur))
+		return
+	}
+	pids := strings.TrimSpace(sshx.RunSoft(cl, "fuser -m "+cur+" 2>/dev/null"))
+	if pids != "" && !req.Force {
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": fmt.Sprintf("%s 仍被进程占用（PID：%s），请先停止相关服务，或勾选强制卸载", cur, strings.Join(strings.Fields(pids), " ")),
+		})
+		return
+	}
+	var sb strings.Builder
+	logf := func(format string, args ...any) { sb.WriteString(fmt.Sprintf(format, args...) + "\n") }
+	umountCmd := "umount " + cur + " 2>&1"
+	if req.Force {
+		umountCmd = "umount -l " + cur + " 2>&1"
+		logf("强制（lazy）卸载 %s…", cur)
+	} else {
+		logf("卸载 %s…", cur)
+	}
+	out, err := runRemote(cl, umountCmd)
+	sb.WriteString(out + "\n")
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "卸载失败：" + err.Error(), "output": strings.TrimSpace(sb.String())})
+		return
+	}
+	if req.RemoveFstab {
+		uuid := strings.TrimSpace(sshx.RunSoft(cl, "blkid -s UUID -o value "+req.Device+" 2>/dev/null"))
+		if uuid == "" {
+			logf("未取到 UUID，跳过 /etc/fstab 清理")
+		} else {
+			cmd := "sed -i.bak \"/UUID=" + uuid + "[[:space:]]/d\" /etc/fstab"
+			if _, err := runRemote(cl, cmd); err != nil {
+				logf("清理 /etc/fstab 失败")
+			} else {
+				logf("已从 /etc/fstab 移除 UUID=%s 的挂载项", uuid)
+			}
+		}
+	}
+	logf("完成：%s 已卸载（数据仍保留在磁盘上）", req.Device)
+	s.log(r.Context(), "host.disk.unmount", "host", h.ID, req.Device+" ← "+cur, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]string{"output": strings.TrimSpace(sb.String())})
+}

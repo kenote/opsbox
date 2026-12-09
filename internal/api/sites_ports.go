@@ -23,7 +23,6 @@ func ensureCaddyPorts(cl *ssh.Client, needPort int, siteRoots []string) (string,
 		return "", nil
 	}
 	mounts := sshx.RunSoft(cl, "docker inspect opsbox-caddy --format '{{range .Mounts}}{{.Source}} {{end}}' 2>/dev/null")
-	portOut := sshx.RunSoft(cl, "docker port opsbox-caddy 2>/dev/null")
 
 	roots := map[string]bool{}
 	for _, r := range siteRoots {
@@ -34,25 +33,9 @@ func ensureCaddyPorts(cl *ssh.Client, needPort int, siteRoots []string) (string,
 		roots[r] = true
 	}
 
-	ports := map[int]bool{80: true, 443: true}
-	for _, line := range strings.Split(portOut, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 {
-			continue
-		}
-		last := fields[len(fields)-1]
-		if i := strings.LastIndex(last, ":"); i >= 0 {
-			if p, err := strconv.Atoi(last[i+1:]); err == nil && p > 0 {
-				ports[p] = true
-			}
-		}
-	}
-	hasPort := false
-	if needPort > 0 {
-		ports[needPort] = true
-		hasPort = strings.Contains(portOut, ":"+strconv.Itoa(needPort))
-	}
-	ok := strings.Contains(mounts, "/opt/opsbox/static") && strings.Contains(mounts, "/opt/opsbox/edge ") && strings.Contains(mounts, "/opt/opsbox/logs ") && (needPort <= 0 || hasPort)
+	// 统一使用 host 网络：容器内 127.0.0.1 指向宿主机，反向代理与自定义端口都直接生效。
+	network := strings.TrimSpace(sshx.RunSoft(cl, "docker inspect -f '{{.HostConfig.NetworkMode}}' opsbox-caddy 2>/dev/null"))
+	ok := network == "host" && strings.Contains(mounts, "/opt/opsbox/static") && strings.Contains(mounts, "/opt/opsbox/edge ") && strings.Contains(mounts, "/opt/opsbox/logs ")
 	for r := range roots {
 		if !strings.Contains(mounts, r+" ") && !strings.HasSuffix(strings.TrimSpace(mounts), r) {
 			ok = false
@@ -62,15 +45,6 @@ func ensureCaddyPorts(cl *ssh.Client, needPort int, siteRoots []string) (string,
 		return "", nil
 	}
 
-	list := make([]int, 0, len(ports))
-	for p := range ports {
-		list = append(list, p)
-	}
-	sort.Ints(list)
-	var pub strings.Builder
-	for _, p := range list {
-		fmt.Fprintf(&pub, "-p %d:%d ", p, p)
-	}
 	rootList := make([]string, 0, len(roots))
 	for r := range roots {
 		rootList = append(rootList, r)
@@ -83,7 +57,7 @@ func ensureCaddyPorts(cl *ssh.Client, needPort int, siteRoots []string) (string,
 	cmd := "set -e\n" +
 		"mkdir -p /opt/opsbox/static /opt/opsbox/logs " + strings.Join(rootList, " ") + "\n" +
 		"docker rm -f opsbox-caddy >/dev/null 2>&1 || true\n" +
-		"docker run -d --name opsbox-caddy --restart unless-stopped " + pub.String() + "\\\n" +
+		"docker run -d --name opsbox-caddy --restart unless-stopped --network host \\\n" +
 		"  -v /opt/opsbox/edge/Caddyfile:/etc/caddy/Caddyfile:ro -v /opt/opsbox/edge/apps:/etc/caddy/apps \\\n" +
 		"  -v /opt/opsbox/static:/opt/opsbox/static:ro \\\n" +
 		"  -v /opt/opsbox/edge:/etc/caddy/edge:ro \\\n" +

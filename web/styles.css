@@ -525,3 +525,12 @@ label.checkbox input { width: auto; margin: 0; }
 .group-chips .chip .lbl { }
 .group-chips .chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); font-weight: 500; }
 .tag-mini { display: inline-block; padding: 1px 6px; border-radius: 5px; background: #eef2f7; color: #64748b; font-size: 10.5px; font-weight: 500; vertical-align: 1px; }
+/* 密码框显示/隐藏 */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-right: 40px; box-sizing: border-box; }
+.pw-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 6px; padding: 0; }
+.pw-eye:hover { background: var(--bg); color: var(--ink); }
+.pw-eye svg { width: 16px; height: 16px; }
+.pw-eye .eye-off { display: none; }
+.pw-eye.on .eye-off { display: block; }
+.pw-eye.on .eye-on { display: none; }

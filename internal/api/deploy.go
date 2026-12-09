@@ -1,6 +1,7 @@
 package api
 
 import (
+	"path"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -126,6 +127,10 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	dir := req.Dir
+	if dir == "" {
+		dir = path.Join("/opt/opsbox/apps", pkg.Name)
+	}
 	params, err := pkg.ResolveParams(req.Params)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -148,7 +153,7 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	dep := &store.Deployment{
 		HostID: host.ID, Pkg: pkg.Name, PkgTitle: pkg.Title, Version: pkg.Version,
-		Domain: req.Domain, Port: req.Port, Status: "deploying", ParamsEnc: enc,
+		Domain: req.Domain, Port: req.Port, Dir: dir, Status: "deploying", ParamsEnc: enc,
 	}
 	if err := s.Store.CreateDeployment(r.Context(), dep); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -156,7 +161,7 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := s.Deploy.Start(r.Context(), deploy.Request{
 		HostID: req.HostID, Pkg: req.Pkg, Domain: req.Domain, Port: req.Port,
-		Params: params, Passphrase: req.Passphrase, SkipCaddy: req.SkipCaddy, Dir: req.Dir,
+		Params: params, Passphrase: req.Passphrase, SkipCaddy: req.SkipCaddy, Dir: dir,
 	}, dep)
 	if err != nil {
 		_ = s.Store.SetDeploymentStatus(r.Context(), dep.ID, "failed", err.Error())

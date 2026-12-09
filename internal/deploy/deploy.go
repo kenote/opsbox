@@ -159,6 +159,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	if err := writeRemote(client, path.Join(dir, "compose.yaml"), compose, "600"); err != nil {
 		return err
 	}
+	ensureDataOwner(client, pkg, dir, params, t)
 
 	if pkg.MemoryMB > 0 {
 		mem := strings.TrimSpace(sshx.RunSoft(client, "awk '/MemTotal/{printf \"%d\", $2/1024}' /proc/meminfo"))
@@ -302,6 +303,7 @@ func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int,
 	}
 	deadline := time.Now().Add(time.Duration(timeout) * time.Second)
 	var last string
+	base, crashes := -1, 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -313,12 +315,20 @@ func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int,
 		if parts := strings.Split(st, "|"); len(parts) == 3 {
 			state, restarts, oom = parts[0], parts[1], parts[2]
 		}
-		if oom == "true" {
+		if oom == "true" && state != "running" {
 			return fmt.Errorf("容器因内存不足被 OOM 杀死（OOMKilled）\n建议给这台 VPS 增加内存，或换用内存更大的主机后再部署")
 		}
-		if n, _ := strconv.Atoi(restarts); n >= 3 {
+		if n, err := strconv.Atoi(restarts); err == nil {
+			if base < 0 {
+				base = n
+			} else if n > base {
+				crashes += n - base
+				base = n
+			}
+		}
+		if crashes >= 3 {
 			tail := strings.TrimSpace(sshx.RunSoft(c, fmt.Sprintf("docker logs --tail 20 %q 2>&1", container)))
-			return fmt.Errorf("容器反复重启（已重启 %d 次，可能内存不足或启动即崩溃）\n最近日志：\n%s", n, tail)
+			return fmt.Errorf("容器反复重启（本次等待期间重启 %d 次，可能内存不足或启动即崩溃）\n最近日志：\n%s", crashes, tail)
 		}
 		if state == "running" {
 			if h.Type != "http" {
@@ -553,9 +563,20 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 				return fmt.Errorf("SSH 连接失败：%s", friendly(err))
 			}
 			defer client.Close()
+			dir := dep.Dir
+			if dir == "" {
+				dir = path.Join(remoteRoot, "apps", dep.Pkg)
+			}
+			if dep.Kind == "" || dep.Kind == "native" {
+				if pkg, perr := packages.Get(dep.Pkg); perr == nil {
+					if params, derr := d.decryptParams(dep); derr == nil {
+						ensureDataOwner(client, pkg, dir, params, t)
+					}
+				}
+			}
 			// 用 up -d 而不是 restart：compose 文件（environment/镜像/端口等）改动后
 			// 只有 up -d 才会按新配置重建容器，restart 只是在旧容器里停起进程。
-			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
+			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dir)), t); err != nil {
 				return err
 			}
 			t.Log("已按当前 compose 应用变更")
@@ -591,6 +612,11 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 			}
 			return waitHealthy(context.Background(), client, pkg.Container, dep.Port, pkg.Health, t)
 		}()
+		status, msg := "done", ""
+		if err != nil {
+			status, msg = "failed", err.Error()
+		}
+		_ = d.Store.SetDeploymentStatus(context.Background(), dep.ID, status, msg)
 		t.Finish(err)
 		d.Tasks.Record(t, "deployment", dep.ID)
 	}()
@@ -602,6 +628,22 @@ var (
 	imageRefRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{1,200}$`)
 	composeImageRe = regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*['"]?([^'"\s]+)['"]?[ \t]*$`)
 )
+
+// ensureDataOwner 在启动前把数据目录交给容器内运行用户，避免非 root 镜像
+// 写 bind mount 时出现 EACCES（如 OpenMausBot 以 uid 1001 运行）。
+func ensureDataOwner(c *ssh.Client, pkg *packages.Package, dir string, params map[string]string, t *task.Task) {
+	if pkg.DataOwner == "" {
+		return
+	}
+	target := strings.TrimSpace(params["data_dir"])
+	if target == "" {
+		target = path.Join(dir, "data")
+	}
+	cmd := fmt.Sprintf("mkdir -p %s && chown -R %s %s", shellQuote(target), pkg.DataOwner, shellQuote(target))
+	if out, err := sshx.Run(c, cmd); err != nil {
+		t.Logf("调整数据目录所有者失败（可忽略）：%s", strings.TrimSpace(out))
+	}
+}
 
 func composeImage(compose string) string {
 	if m := composeImageRe.FindStringSubmatch(compose); len(m) > 1 {

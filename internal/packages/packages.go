@@ -57,6 +57,7 @@ type Manifest struct {
 	Health         Health   `yaml:"health" json:"health"`
 	ClientURL      string   `yaml:"client_url" json:"clientUrl"`
 	OpenApp        *bool    `yaml:"open_app" json:"openApp,omitempty"`
+	DataOwner      string   `yaml:"data_owner" json:"dataOwner,omitempty"`
 	Post           []string `yaml:"post" json:"-"`
 }
 

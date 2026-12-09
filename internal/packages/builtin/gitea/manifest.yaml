@@ -9,6 +9,7 @@ port: 3000
 needs_domain: false
 optional_domain: true
 memory_mb: 1024
+data_owner: "1000:1000"
 params:
   - key: admin_password
     label: 管理员密码

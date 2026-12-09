@@ -345,3 +345,15 @@ func TestDataDirVolumeBind(t *testing.T) {
 		}
 	}
 }
+
+func TestDataOwnerManifests(t *testing.T) {
+	for pkg, want := range map[string]string{"openmausbot": "1001:1001", "gitea": "1000:1000"} {
+		p, err := Get(pkg)
+		if err != nil {
+			t.Fatalf("%s: %v", pkg, err)
+		}
+		if p.DataOwner != want {
+			t.Errorf("%s data_owner = %q，期望 %q", pkg, p.DataOwner, want)
+		}
+	}
+}

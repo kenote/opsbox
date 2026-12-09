@@ -243,11 +243,16 @@ func (d *Deployer) ensureCaddy(c *ssh.Client, t *task.Task) error {
 	t.Log("准备 Caddy 网关…")
 	ensure := fmt.Sprintf(`set -e
 mkdir -p %q %q %q
+mode=$(docker inspect -f '{{.HostConfig.NetworkMode}}' opsbox-caddy 2>/dev/null || true)
+if [ -n "$mode" ] && [ "$mode" != "host" ]; then
+  # 旧版本用 bridge 网络，127.0.0.1:端口 指向容器自身而不是宿主机，必须重建为 host 网络
+  docker rm -f opsbox-caddy >/dev/null 2>&1 || true
+fi
 if ! docker inspect opsbox-caddy >/dev/null 2>&1; then
   cat > %q <<'OPSBOX_EOF'
 %s
 OPSBOX_EOF
-  docker run -d --name opsbox-caddy --restart unless-stopped -p 80:80 -p 443:443 \
+  docker run -d --name opsbox-caddy --restart unless-stopped --network host \
     -v %q:/etc/caddy/Caddyfile:ro -v %q:/etc/caddy/apps \
     -v %q:/opt/opsbox/static:ro \
     -v opsbox-caddy-data:/data -v opsbox-caddy-config:/config caddy:2.8
@@ -255,7 +260,7 @@ fi`, edge, edge+"/apps", remoteRoot+"/static", edge+"/Caddyfile", caddyfile, edg
 	if err := streamCmd(c, ensure, t); err != nil {
 		return fmt.Errorf("启动 Caddy 失败：%v", err)
 	}
-	t.Log("Caddy 已启动（80/443，证书将自动申请）")
+	t.Log("Caddy 已启动（host 网络，80/443，证书将自动申请）")
 	return nil
 }
 

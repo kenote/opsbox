@@ -97,6 +97,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | Package | Description |
 | --- | --- |
 | `gitea` | Lightweight Git hosting; uses HTTPS with a domain, IP:port otherwise |
+| `joplin` | Self-hosted Joplin sync server (PostgreSQL); point the Joplin apps at its URL |
 | `wireguard` | WireGuard + wg-easy web UI; no domain needed, open it over an SSH tunnel |
 | `hermes-agent` | Nous Research Hermes Agent; defaults to DeepSeek, can be switched to OpenRouter |
 | `openmausbot` | Multi-bot workspace with a bundled Caddy sidecar |

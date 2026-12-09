@@ -1,0 +1,36 @@
+services:
+  joplin:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    restart: unless-stopped
+    depends_on:
+      - joplin-db
+    ports:
+      - "127.0.0.1:{{ .Port }}:22300"
+    environment:
+      APP_PORT: "22300"
+      APP_BASE_URL: {{ if .Domain }}"https://{{ .Domain }}"{{ else }}"http://{{ .Host }}:{{ .Port }}"{{ end }}
+      DB_CLIENT: "pg"
+      POSTGRES_HOST: "joplin-db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_DATABASE: "joplin"
+      POSTGRES_USER: "joplin"
+      POSTGRES_PASSWORD: "{{ .P "pg_password" }}"
+    labels:
+      opsbox.managed: "true"
+
+  joplin-db:
+    image: postgres:16
+    container_name: opsbox-joplin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "joplin"
+      POSTGRES_USER: "joplin"
+      POSTGRES_PASSWORD: "{{ .P "pg_password" }}"
+    volumes:
+      - joplin-db:/var/lib/postgresql/data
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  joplin-db:

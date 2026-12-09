@@ -1,0 +1,19 @@
+name: joplin
+title: Joplin 服务
+version: "3.7.2"
+category: 笔记
+description: 自托管 Joplin 同步服务，桌面端/手机端把同步目标指向它；数据存 PostgreSQL，可挂任意 VPS。
+image: joplin/server:latest
+container: opsbox-joplin
+port: 22300
+needs_domain: true
+memory_mb: 1024
+params:
+  - key: pg_password
+    label: 数据库密码
+    secret: true
+    generate: true
+    help: 自动生成，PostgreSQL 内部使用，无需记录
+health:
+  type: http
+  path: /api/ping

@@ -261,3 +261,39 @@ func TestFTPRender(t *testing.T) {
 		t.Error("缺少密码时应报错")
 	}
 }
+
+func TestJoplinRender(t *testing.T) {
+	p, err := Get("joplin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := p.ResolveParams(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["pg_password"] == "" {
+		t.Error("pg_password 应自动生成")
+	}
+	out, err := p.Render(RenderCtx{Domain: "notes.example.com", Port: 22300, Host: "203.0.113.10", Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`APP_BASE_URL: "https://notes.example.com"`,
+		`POSTGRES_HOST: "joplin-db"`,
+		`image: postgres:16`,
+		`joplin-db:/var/lib/postgresql/data`,
+		`"127.0.0.1:22300:22300"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+	outNoDomain, err := p.Render(RenderCtx{Port: 22300, Host: "203.0.113.10", Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(outNoDomain, `APP_BASE_URL: "http://203.0.113.10:22300"`) {
+		t.Errorf("无域名时 APP_BASE_URL 应使用主机 IP\n%s", outNoDomain)
+	}
+}

@@ -1524,11 +1524,11 @@ async function deleteDeploymentRecord(id) {
     ? await confirmModal('移除项目管理', '只删除本地记录，不会停止或删除容器。', '移除', true)
     : adopted
     ? await confirmModal('停止并移除接管容器', '会停止并删除接管的容器（数据卷保留），同时删除本地记录。', '停止并移除', true)
-    : await confirmModal('清除部署记录', '只会删除本地记录，不会卸载服务器上的应用或数据。', '清除', true);
+    : await confirmModal('卸载应用', '会停止并删除容器、删除 VPS 上的应用目录（数据卷保留），并清除本地记录。', '停止并卸载', true);
   if (!ok) return;
   try {
-    await api('/deployments/' + id + (adopted ? '?purge=1' : ''), { method: 'DELETE' });
-    toast('已清除记录');
+    await api('/deployments/' + id + (project ? '' : '?purge=1'), { method: 'DELETE' });
+    toast(project ? '已移除项目记录' : '已卸载');
     viewApps();
   } catch (e) { toast('清除失败：' + e.message, 'err'); }
 }

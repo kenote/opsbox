@@ -192,7 +192,7 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// deleteDeployment 只删本地记录，服务器上的容器/数据保持不动。
+// deleteDeployment 默认只删本地记录；purge=1 时同时停止并删除容器与应用目录（数据卷保留）。
 func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var body struct {
@@ -220,14 +220,16 @@ func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "部署记录不存在")
 		return
 	}
-	// 接管的容器支持 purge：compose down 并清掉应用目录（数据卷保留）
-	if r.URL.Query().Get("purge") == "1" && dep.Kind == "adopted" && dep.HostID != "" && dep.Dir != "" {
+	// 卸载应用：停止并删除容器、清掉应用目录（数据卷保留）；项目只删记录
+	if r.URL.Query().Get("purge") == "1" && dep.Kind != "project" && dep.HostID != "" && dep.Dir != "" &&
+		strings.HasPrefix(dep.Dir, "/opt/opsbox/apps/") {
 		if h, err := s.Store.GetHost(r.Context(), dep.HostID); err == nil {
 			if target, err := s.target(r.Context(), h, r.URL.Query().Get("passphrase")); err == nil {
 				if c, _, err := sshx.Dial(target); err == nil {
 					defer c.Close()
-					sshx.RunSoft(c, fmt.Sprintf("cd %s && docker compose down --remove-orphans 2>&1", shellQuoteAdopt(dep.Dir)))
-					sshx.RunSoft(c, "rm -rf "+shellQuoteAdopt(dep.Dir))
+					dir := shellQuoteAdopt(dep.Dir)
+					sshx.RunSoft(c, fmt.Sprintf("cd %s && docker compose down --remove-orphans 2>&1", dir))
+					sshx.RunSoft(c, "rm -rf "+dir)
 				}
 			}
 		}

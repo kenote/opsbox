@@ -270,7 +270,7 @@ func TestParamDollarEscapedAndPattern(t *testing.T) {
 	if _, err := p.ResolveParams(map[string]string{"auth_key": "not-a-key"}); err == nil {
 		t.Error("非法 auth_key 应被 pattern 拒绝")
 	}
-	params, err := p.ResolveParams(map[string]string{"auth_key": "tskey-auth-k$abc123"})
+	params, err := p.ResolveParams(map[string]string{"auth_key": "tskey-auth-kabc123", "hostname": "op$box"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestParamDollarEscapedAndPattern(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "TS_AUTHKEY: 'tskey-auth-k$$abc123'") {
+	if !strings.Contains(out, "TS_HOSTNAME: 'op$$box'") {
 		t.Errorf("$ 应转义为 $$，实际：\n%s", out)
 	}
 }

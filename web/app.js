@@ -3374,6 +3374,33 @@ async function openFiles(hostId, mount) {
     } catch (e) { toast('创建失败：' + e.message, 'bad'); }
   };
 
+  const symlinkPrompt = async () => {
+    const mask2 = openModal({
+      title: '新建软链接',
+      body: `<label>链接名称</label><input id="slName" placeholder="例如 current" autocomplete="off">
+        <label style="margin-top:10px">指向路径</label><input id="slTarget" placeholder="例如 /opt/apps/releases/v1.2" autocomplete="off">
+        <div class="small muted" style="margin-top:6px">在 ${esc(cur)} 下创建；目标可以是文件或目录，也可以尚不存在（dangling 链接）。</div>`,
+      footer: `<button class="btn" data-no>取消</button><button class="btn pri" data-yes>创建</button>`,
+    });
+    const nameEl = mask2.querySelector('#slName');
+    const tgtEl = mask2.querySelector('#slTarget');
+    mask2.querySelector('[data-no]').onclick = () => closeModal();
+    mask2.querySelector('[data-yes]').onclick = async () => {
+      const name = nameEl.value.trim();
+      const target = tgtEl.value.trim();
+      if (!name) { toast('请填写链接名称', 'bad'); return; }
+      if (name.includes('/') || name === '.' || name === '..') { toast('链接名称不能包含 /', 'bad'); return; }
+      if (!target) { toast('请填写指向路径', 'bad'); return; }
+      try {
+        const r = await api(`/hosts/${host.id}/files/symlink`, { method: 'POST', body: { dir: cur, name, target, passphrase: pp } });
+        toast('已创建软链接：' + r.path, 'ok');
+        closeModal();
+        load(cur);
+      } catch (e) { toast(e.message, 'bad'); }
+    };
+    setTimeout(() => nameEl.focus(), 40);
+  };
+
   const showRowMenu = (anchor, entry) => {
     closeRowMenu();
     const items = entry.type === 'dir'
@@ -3600,6 +3627,7 @@ async function openFiles(hostId, mount) {
       openSimpleMenu(nm, [
         ['新建文件', () => newFilePrompt()],
         ['新建文件夹', () => handleFileAction({ dataset: { file: 'mkdir' } })],
+        ['新建软链接', () => symlinkPrompt()],
       ]);
       return;
     }

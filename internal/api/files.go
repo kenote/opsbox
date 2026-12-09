@@ -1158,3 +1158,71 @@ func (s *Server) setFileDefault(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"path": p})
 }
+
+// symlinkFile 在指定目录下创建软链接。
+func (s *Server) symlinkFile(w http.ResponseWriter, r *http.Request) {
+	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	var req struct {
+		Dir        string `json:"dir"`
+		Name       string `json:"name"`
+		Target     string `json:"target"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	dir, ok := cleanAbs(req.Dir)
+	if !ok || dir == "/" {
+		writeErr(w, http.StatusBadRequest, "目录不合法（需要绝对路径且不能是根目录）")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+		writeErr(w, http.StatusBadRequest, "链接名称不合法（不能为空、不能包含 /）")
+		return
+	}
+	target := strings.TrimSpace(req.Target)
+	if target == "" || strings.ContainsAny(target, "\x00\n") {
+		writeErr(w, http.StatusBadRequest, "请填写指向的目标路径")
+		return
+	}
+	link := path.Join(dir, name)
+	if isProtectedPath(link) {
+		writeErr(w, http.StatusForbidden, link+" 属于系统保护目录，禁止创建")
+		return
+	}
+	cl, ok := s.hostDial(w, r, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+	sc, err := s.sftpFor(cl)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "SFTP 不可用："+err.Error())
+		return
+	}
+	defer sc.Close()
+	if st, err := sc.Stat(dir); err != nil || !st.IsDir() {
+		writeErr(w, http.StatusBadRequest, "目录不存在："+dir)
+		return
+	}
+	if _, err := sc.Lstat(link); err == nil {
+		writeErr(w, http.StatusConflict, "已存在同名文件、目录或链接："+name)
+		return
+	}
+	if _, err := sc.Lstat(target); err != nil {
+		// 允许创建指向尚未存在路径的链接（dangling symlink），但要在日志里留痕。
+		s.log(r.Context(), "host.file.symlink", "host", h.ID, link+" → "+target+"（目标当前不存在）", "warn", 0)
+	}
+	if err := sc.Symlink(target, link); err != nil {
+		writeErr(w, http.StatusBadGateway, "创建软链接失败："+err.Error())
+		return
+	}
+	s.log(r.Context(), "host.file.symlink", "host", h.ID, link+" → "+target, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]string{"path": link, "target": target})
+}

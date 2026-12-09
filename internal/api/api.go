@@ -156,6 +156,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/hosts/{id}/files/upload", s.uploadFiles)
 		r.Post("/hosts/{id}/files/upload-chunk", s.uploadChunk)
 		r.Post("/hosts/{id}/files/mkdir", s.mkdirFile)
+		r.Post("/hosts/{id}/files/symlink", s.symlinkFile)
 		r.Post("/hosts/{id}/files/rm", s.rmFile)
 		r.Post("/hosts/{id}/files/rename", s.renameFile)
 		r.Get("/hosts/{id}/files/read", s.readText)

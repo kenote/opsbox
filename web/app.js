@@ -2474,7 +2474,10 @@ async function openDisks(hostId, mount) {
   const renderList = () => {
     const mounted = devs.filter((d) => d.mountpoint && d.mountpoint !== '[SWAP]' && ['part', 'lvm', 'disk'].includes(d.type));
     const expandable = (d) => ['ext2', 'ext3', 'ext4', 'xfs', 'btrfs'].includes(d.fstype) || d.type === 'lvm' || d.fstype === 'LVM2_member';
-    const free = devs.filter((d) => !d.mountpoint && d.size >= 64 * 1024 * 1024 && d.children === 0 && (d.type === 'part' || d.type === 'disk') && !['swap', 'LVM2_member', 'iso9660'].includes(d.fstype));
+    const free = devs.filter((d) => !d.mountpoint && d.size >= 64 * 1024 * 1024
+      && (d.type === 'part' || d.type === 'lvm' || d.type === 'disk')
+      && (d.type === 'lvm' || d.children === 0)
+      && !['swap', 'LVM2_member', 'iso9660'].includes(d.fstype));
     body.innerHTML = `
       <div class="card" style="margin-bottom:14px"><div class="card-head"><h3>已挂载</h3><span class="hint">${mounted.length}</span></div>
         ${mounted.length ? `<div class="table-wrap"><table><thead><tr><th>挂载点</th><th>设备</th><th>类型</th><th class="num">总大小</th><th class="num">已用</th><th class="num">可用</th><th>使用率</th><th class="r">操作</th></tr></thead><tbody>

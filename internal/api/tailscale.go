@@ -75,6 +75,7 @@ func (s *Server) tailscaleServe(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path       string `json:"path"`
 		Port       int    `json:"port"`
+		HTTPSPort  int    `json:"httpsPort"`
 		Passphrase string `json:"passphrase"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
@@ -93,7 +94,14 @@ func (s *Server) tailscaleServe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "端口不合法")
 		return
 	}
-	cmd := fmt.Sprintf("docker exec opsbox-tailscale tailscale serve --bg --https=443 --set-path=%s http://127.0.0.1:%d 2>&1", shellQuoteTS(path), req.Port)
+	if req.HTTPSPort == 0 {
+		req.HTTPSPort = 443
+	}
+	if req.HTTPSPort < 1 || req.HTTPSPort > 65535 {
+		writeErr(w, http.StatusBadRequest, "HTTPS 端口不合法")
+		return
+	}
+	cmd := fmt.Sprintf("docker exec opsbox-tailscale tailscale serve --bg --https=%d --set-path=%s http://127.0.0.1:%d 2>&1", req.HTTPSPort, shellQuoteTS(path), req.Port)
 	out, err := s.tsExec(r.Context(), chi.URLParam(r, "id"), req.Passphrase, cmd)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())

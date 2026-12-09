@@ -1653,11 +1653,12 @@ async function viewAppDetail(id) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input class="input" id="tsPath" placeholder="路径，如 /hermes" style="width:180px">
           <input class="input" id="tsPort" placeholder="端口，如 9119" style="width:130px" inputmode="numeric">
+          <input class="input" id="tsHttpsPort" placeholder="HTTPS 端口，默认 443" style="width:150px" inputmode="numeric">
           <button class="btn primary" data-act="tsServe" data-id="${d.id}">挂载端口</button>
           <button class="btn ghost" data-act="tsReset" data-id="${d.id}">清空映射</button>
           <button class="btn ghost" data-act="tsRefresh" data-id="${d.id}">刷新</button>
         </div>
-        <div class="small muted" style="margin-top:8px">需在 Tailscale 管理台开启 MagicDNS 与 HTTPS 证书；同一路径重复挂载会覆盖。</div>
+        <div class="small muted" style="margin-top:8px">需在 Tailscale 管理台开启 MagicDNS 与 HTTPS 证书；443 被 Caddy 占用时填 8443，访问地址会带端口；同一路径重复挂载会覆盖。</div>
         <pre class="log" id="tsServeOut" style="display:none;margin-top:10px"></pre>
       </div></div>` : '';
   const openBtn = !canOpen ? '' : d.domain
@@ -1721,9 +1722,10 @@ async function tsRefresh(id) {
 async function tsServeAdd(id) {
   const path = (($('#tsPath') || {}).value || '/').trim() || '/';
   const port = parseInt(($('#tsPort') || {}).value || '', 10);
+  const httpsPort = parseInt(($('#tsHttpsPort') || {}).value || '', 10) || 443;
   if (!port) return toast('请填写要挂载的本机端口', 'warn');
   try {
-    await api('/deployments/' + id + '/tailscale/serve', { method: 'POST', body: { path, port } });
+    await api('/deployments/' + id + '/tailscale/serve', { method: 'POST', body: { path, port, httpsPort } });
     toast('端口已挂载到 tailnet', 'ok');
     tsRefresh(id);
   } catch (e) { toast(e.message, 'bad'); }

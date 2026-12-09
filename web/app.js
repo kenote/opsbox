@@ -2571,7 +2571,9 @@ async function openDisks(hostId, mount) {
       if (op === 'cancel' || op === 'back') { renderList(); return; }
       if (op === 'reload') { await refresh(); loadHostInfo(host.id, false, true, pp); return; }
       if (op === 'submitMount') {
-        const mnt = mask.querySelector('#dMnt').value.trim();
+        const mntEl = mask.querySelector('#dMnt');
+        if (!mntEl) { toast('表单已失效，请关闭面板后重新打开', 'bad'); return; }
+        const mnt = mntEl.value.trim();
         const fs = mask.querySelector('#dFs').value;
         const fmt = mask.querySelector('#dFmt').checked;
         const fstab = mask.querySelector('#dFstab').checked;
@@ -2582,9 +2584,18 @@ async function openDisks(hostId, mount) {
         if (fmt) {
           if (!await confirmModal('格式化并挂载', `将把 ${devPath} 格式化为 ${fs}，原有数据会全部丢失。继续？`, '格式化并挂载', true)) return;
         }
-        const r = await api(`/hosts/${host.id}/disks/mount`, { method: 'POST', body: { passphrase: pp, device: devPath, mountpoint: mnt, fstype: fs, format: fmt, addFstab: fstab } });
-        showOutput('挂载完成', r.output);
-        loadHostInfo(host.id, false, true, pp);
+        el.disabled = true;
+        el.textContent = '挂载中…';
+        toast('正在挂载，请稍候…');
+        try {
+          const r = await api(`/hosts/${host.id}/disks/mount`, { method: 'POST', body: { passphrase: pp, device: devPath, mountpoint: mnt, fstype: fs, format: fmt, addFstab: fstab } });
+          showOutput('挂载完成', r.output);
+          loadHostInfo(host.id, false, true, pp);
+        } catch (err) {
+          el.disabled = false;
+          el.textContent = '确认挂载';
+          toast(err.message, 'bad');
+        }
         return;
       }
       if (op === 'swapAdd') {

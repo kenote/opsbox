@@ -366,3 +366,11 @@ func TestPrivateRegistryManifest(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if params["registry_token"] != "ghp_test" { t.Fatal("token 未解析") }
 }
+
+func TestShiquPromotesAdmin(t *testing.T) {
+	p, err := Get("shiqu")
+	if err != nil { t.Fatal(err) }
+	if len(p.Post) == 0 || !strings.Contains(p.Post[0], "is_owner=true") {
+		t.Fatalf("post = %#v", p.Post)
+	}
+}

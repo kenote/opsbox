@@ -14,7 +14,7 @@ params:
   - key: admin_email
     label: 管理员邮箱
     default: admin@shiqu.local
-    help: 首次启动用它创建管理员
+    help: 首次启动用它创建管理员；若该邮箱已有普通账号，部署结束会自动提升为管理员
   - key: admin_password
     label: 管理员密码
     secret: true
@@ -36,3 +36,5 @@ params:
 health:
   type: http
   path: /healthz
+post:
+  - 'docker exec opsbox-shiqu-postgres psql -U shiqu -d shiqu -c "update users set is_owner=true where lower(email)=lower(''{{ .P "admin_email" }}'')"'

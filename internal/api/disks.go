@@ -527,3 +527,119 @@ func (s *Server) expandDisk(w http.ResponseWriter, r *http.Request) {
 	s.log(r.Context(), "host.disk.expand", "host", h.ID, req.Device, "ok", 0)
 	writeJSON(w, http.StatusOK, map[string]string{"output": strings.TrimSpace(sb.String())})
 }
+
+// remountDisk 把已挂载的设备卸载后重新挂载到新位置（可换挂载点），并同步 /etc/fstab。
+func (s *Server) remountDisk(w http.ResponseWriter, r *http.Request) {
+	h, err := s.Store.GetHost(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	var req struct {
+		Device     string `json:"device"`
+		MountPoint string `json:"mountpoint"`
+		AddFstab   bool   `json:"addFstab"`
+		Force      bool   `json:"force"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !diskDevRe.MatchString(req.Device) {
+		writeErr(w, http.StatusBadRequest, "设备路径不合法")
+		return
+	}
+	if !diskMntRe.MatchString(req.MountPoint) || diskProtect[req.MountPoint] {
+		writeErr(w, http.StatusBadRequest, "挂载点不合法或属于系统保留目录")
+		return
+	}
+	cl, ok := s.diskDial(w, r, h, req.Passphrase)
+	if !ok {
+		return
+	}
+	defer cl.Close()
+
+	var dev *diskDev
+	for _, d := range s.diskList(cl) {
+		if d.Path == req.Device {
+			dd := d
+			dev = &dd
+			break
+		}
+	}
+	if dev == nil {
+		writeErr(w, http.StatusBadRequest, "设备不存在")
+		return
+	}
+	cur := strings.TrimSpace(dev.MountPoint)
+	if cur == "" || cur == "[SWAP]" {
+		writeErr(w, http.StatusBadRequest, "设备当前未挂载，请使用「挂载」功能")
+		return
+	}
+
+	var sb strings.Builder
+	logf := func(format string, args ...any) { sb.WriteString(fmt.Sprintf(format, args...) + "\n") }
+
+	if cur == req.MountPoint {
+		out, err := runRemote(cl, "mount -o remount "+req.Device+" "+req.MountPoint+" 2>&1")
+		sb.WriteString(out + "\n")
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "重新挂载失败", "output": strings.TrimSpace(sb.String())})
+			return
+		}
+		logf("已在原挂载点 %s 重新挂载", req.MountPoint)
+		s.log(r.Context(), "host.disk.remount", "host", h.ID, req.Device+" → "+req.MountPoint, "ok", 0)
+		writeJSON(w, http.StatusOK, map[string]string{"output": strings.TrimSpace(sb.String())})
+		return
+	}
+
+	pids := strings.TrimSpace(sshx.RunSoft(cl, "fuser -m "+cur+" 2>/dev/null"))
+	if pids != "" && !req.Force {
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error":  fmt.Sprintf("%s 仍被进程占用（PID：%s），请先停止相关服务；确认风险后可勾选强制卸载", cur, strings.Join(strings.Fields(pids), " ")),
+			"output": sb.String(),
+		})
+		return
+	}
+	if _, err := runRemote(cl, "mkdir -p "+req.MountPoint); err != nil {
+		writeErr(w, http.StatusBadGateway, "创建挂载点失败："+err.Error())
+		return
+	}
+	logf("卸载 %s…", cur)
+	out, err := runRemote(cl, "umount "+cur+" 2>&1")
+	sb.WriteString(out + "\n")
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "卸载失败：" + err.Error(), "output": strings.TrimSpace(sb.String())})
+		return
+	}
+	logf("挂载 %s 到 %s…", req.Device, req.MountPoint)
+	out, err = runRemote(cl, "mount "+req.Device+" "+req.MountPoint+" 2>&1")
+	sb.WriteString(out + "\n")
+	if err != nil {
+		// 失败时尽量恢复到原挂载点，避免设备处于未挂载状态。
+		if _, rerr := runRemote(cl, "mount "+req.Device+" "+cur+" 2>&1"); rerr == nil {
+			logf("新挂载点挂载失败，已恢复到原挂载点 %s", cur)
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "挂载到新位置失败：" + err.Error(), "output": strings.TrimSpace(sb.String())})
+		return
+	}
+	if req.AddFstab {
+		uuid := strings.TrimSpace(sshx.RunSoft(cl, "blkid -s UUID -o value "+req.Device+" 2>/dev/null"))
+		if uuid == "" {
+			logf("未取到 UUID，跳过写入 /etc/fstab")
+		} else {
+			line := fmt.Sprintf("UUID=%s %s %s defaults,nofail 0 2", uuid, req.MountPoint, strings.TrimSpace(dev.FSType))
+			cmd := "sed -i.bak \"/UUID=" + uuid + "[[:space:]]/d\" /etc/fstab; " +
+				"grep -qF '" + line + "' /etc/fstab || echo '" + line + "' >> /etc/fstab"
+			if _, err := runRemote(cl, cmd); err != nil {
+				logf("更新 /etc/fstab 失败")
+			} else {
+				logf("已更新 /etc/fstab：%s", line)
+			}
+		}
+	}
+	logf("完成：%s 现在挂载在 %s", req.Device, req.MountPoint)
+	s.log(r.Context(), "host.disk.remount", "host", h.ID, req.Device+" "+cur+" → "+req.MountPoint, "ok", 0)
+	writeJSON(w, http.StatusOK, map[string]string{"output": strings.TrimSpace(sb.String())})
+}

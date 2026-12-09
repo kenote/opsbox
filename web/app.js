@@ -2489,7 +2489,7 @@ async function openDisks(hostId, mount) {
             <td class="small num">${d.hasUsage ? fmtBytes(d.used) : '—'}</td>
             <td class="small num">${d.hasUsage ? fmtBytes(d.avail) : '—'}</td>
             <td style="width:150px;min-width:130px">${d.hasUsage ? `<div class="bar ${barClass(d.usedPct)}"><i style="width:${pct(d.usedPct)}%"></i></div><span class="small muted num">${(d.usedPct || 0).toFixed(0)}%</span>` : '<span class="small muted">—</span>'}</td>
-            <td class="r"><button class="btn sm" data-dsk="expand" data-dev="${esc(d.path)}" ${(expandable(d) && d.canExpand) ? '' : `disabled title="${expandable(d) ? '磁盘已无未分配空间，请先在云控制台扩容云盘' : '该文件系统不支持在线扩容'}"`}>扩容</button></td></tr>`).join('')}
+            <td class="r" style="white-space:nowrap"><button class="btn sm" data-dsk="expand" data-dev="${esc(d.path)}" ${(expandable(d) && d.canExpand) ? '' : `disabled title="${expandable(d) ? '磁盘已无未分配空间，请先在云控制台扩容云盘' : '该文件系统不支持在线扩容'}"`}>扩容</button> <button class="btn sm" data-dsk="remount" data-dev="${esc(d.path)}" data-cur="${esc(d.mountpoint)}" ${['/', '/boot', '/boot/efi', '/usr', '/var', '/etc', '/opt/opsbox', '/tmp', '/root', '/home'].includes(d.mountpoint) ? 'disabled title="系统目录不允许重新挂载"' : ''}>重新挂载</button></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="card-body muted small">没有已挂载磁盘</div>'}
       </div>
       <div class="card" style="margin-bottom:14px"><div class="card-head"><h3>交换区</h3><span class="hint">${swaps.length}</span><span class="grow"></span><button class="btn sm" data-dsk="swapAdd">添加交换区</button></div>
@@ -2537,6 +2537,25 @@ async function openDisks(hostId, mount) {
       </div>`;
   };
 
+  const remountForm = (d) => {
+    body.innerHTML = `
+      <div class="small muted" style="margin-bottom:12px">把 ${esc(d.path)} 从 ${esc(d.mountpoint)} 卸载，再挂载到新位置；挂载期间使用该目录的服务会短暂中断。</div>
+      <div class="grid2">
+        <div><label>新挂载点</label><input id="dNewMnt" value="${esc(d.mountpoint)}" placeholder="/data"></div>
+        <div><label>当前挂载点</label><input value="${esc(d.mountpoint)}" disabled></div>
+      </div>
+      <div class="list-row" style="margin-top:10px"><div class="grow"><b class="small">更新 /etc/fstab</b>
+        <div class="small muted">按 UUID 把自动挂载位置改成新的挂载点</div></div>
+        <input type="checkbox" id="dNewFstab" checked></div>
+      <div class="list-row"><div class="grow"><b class="small">强制卸载</b>
+        <div class="small muted">设备仍被进程占用时也继续；可能导致数据损坏，确认后再勾选</div></div>
+        <input type="checkbox" id="dForce"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="btn" data-dsk="cancel">返回</button>
+        <button class="btn pri" data-dsk="submitRemount" data-dev="${esc(d.path)}">确认重新挂载</button>
+      </div>`;
+  };
+
   const showOutput = (title, text) => {
     body.innerHTML = `<div class="card"><div class="card-head"><h3>${esc(title)}</h3></div>
       <div class="card-body"><pre class="small" style="max-height:50vh;overflow:auto;white-space:pre-wrap;margin:0">${esc(text || '(无输出)')}</pre></div></div>
@@ -2570,6 +2589,36 @@ async function openDisks(hostId, mount) {
       }
       if (op === 'cancel' || op === 'back') { renderList(); return; }
       if (op === 'reload') { await refresh(); loadHostInfo(host.id, false, true, pp); return; }
+      if (op === 'remount') {
+        const d = devs.find((x) => x.path === devPath);
+        if (!d) { toast('设备不存在，请刷新', 'bad'); return; }
+        remountForm(d);
+        return;
+      }
+      if (op === 'submitRemount') {
+        const newEl = mask.querySelector('#dNewMnt');
+        if (!newEl) { toast('表单已失效，请关闭面板后重新打开', 'bad'); return; }
+        const mnt = newEl.value.trim();
+        if (!mnt.startsWith('/')) { toast('挂载点必须是绝对路径', 'bad'); return; }
+        const ok = await confirmModal('重新挂载', `将卸载 ${devPath} 并挂载到 ${mnt}，使用该目录的服务会中断。继续？`, '确认重新挂载', true);
+        if (!ok) return;
+        el.disabled = true;
+        el.textContent = '重新挂载中…';
+        toast('正在重新挂载，请稍候…');
+        try {
+          const r = await api(`/hosts/${host.id}/disks/remount`, { method: 'POST', body: {
+            passphrase: pp, device: devPath, mountpoint: mnt,
+            addFstab: mask.querySelector('#dNewFstab').checked, force: mask.querySelector('#dForce').checked,
+          } });
+          showOutput('重新挂载完成', r.output);
+          loadHostInfo(host.id, false, true, pp);
+        } catch (err) {
+          el.disabled = false;
+          el.textContent = '确认重新挂载';
+          toast(err.message, 'bad');
+        }
+        return;
+      }
       if (op === 'submitMount') {
         const mntEl = mask.querySelector('#dMnt');
         if (!mntEl) { toast('表单已失效，请关闭面板后重新打开', 'bad'); return; }

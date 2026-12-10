@@ -1646,8 +1646,6 @@ async function viewAppDetail(id) {
       <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
-        ${(adopted || project) && d.port > 0 ? `<button class="btn ghost" data-act="bindDomain" data-id="${d.id}">${d.domain ? '更换域名' : '绑定域名'}</button>` : ''}
-        ${project ? `<button class="btn ghost" data-act="syncProjectConfig" data-id="${d.id}">同步配置</button><button class="btn ghost" data-act="viewProjectConfig" data-id="${d.id}">查看配置</button>` : ''}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
         ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>

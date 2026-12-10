@@ -522,8 +522,12 @@ func (s *Server) adoptProject(w http.ResponseWriter, r *http.Request) {
 	dir := entry.SourceDir
 	m := projectMetaFromEntry(entry)
 	m.ArchiveDir = projectRegistryPath
+	title := strings.TrimSpace(entry.Project)
+	if title == "" {
+		title = name
+	}
 	dep := &store.Deployment{
-		HostID: hostID, Pkg: "project:" + req.Project, PkgTitle: name,
+		HostID: hostID, Pkg: "project:" + req.Project, PkgTitle: title,
 		Version: "", Domain: "", Port: 0, Dir: dir,
 		Status: "running", Kind: "project", Meta: encodeProjectMeta(m),
 	}

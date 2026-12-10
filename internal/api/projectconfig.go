@@ -248,9 +248,14 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 	added, updated := 0, 0
 	for name, e := range reg.Projects {
 		pkg := "project:" + name
+		title := strings.TrimSpace(e.Project)
+		if title == "" {
+			title = name
+		}
 		meta := encodeProjectMeta(projectMetaFromEntry(e))
 		if d, ok := byPkg[pkg]; ok {
 			d.Meta = meta
+			d.PkgTitle = title
 			if d.Dir == "" {
 				d.Dir = e.SourceDir
 			}
@@ -260,7 +265,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		dep := &store.Deployment{
-			HostID: hostID, Pkg: pkg, PkgTitle: name, Dir: e.SourceDir,
+			HostID: hostID, Pkg: pkg, PkgTitle: title, Dir: e.SourceDir,
 			Status: "running", Kind: "project", Meta: meta,
 		}
 		if err := s.Store.CreateDeployment(r.Context(), dep); err == nil {

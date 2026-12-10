@@ -244,9 +244,17 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	generated := false
 	if len(reg.Projects) == 0 {
-		writeErr(w, http.StatusBadRequest, "VPS 上没有 "+projectRegistryPath+"，或其中没有项目")
-		return
+		if reg = discoverProjectRegistry(client); reg == nil {
+			writeErr(w, http.StatusBadRequest, "VPS 的 /opt/opsbox/apps 下没有可登记的项目（缺少 compose.yaml），也没有 "+projectRegistryPath)
+			return
+		}
+		if err := saveProjectRegistry(client, reg); err != nil {
+			writeErr(w, http.StatusBadGateway, "写入 project.json 失败："+err.Error())
+			return
+		}
+		generated = true
 	}
 	existing, _ := s.Store.ListDeployments(r.Context(), hostID)
 	byPkg := map[string]store.Deployment{}
@@ -343,5 +351,35 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		_ = saveProjectRegistry(client, reg)
 	}
 	s.log(r.Context(), "deploy.project.config.scan", "host", hostID, fmt.Sprintf("同步 project.json：新增 %d、更新 %d", added, updated), "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added, "updated": updated, "projects": len(reg.Projects)})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added, "updated": updated, "projects": len(reg.Projects), "generated": generated})
+}
+
+// discoverProjectRegistry 在没有 project.json 时，从 /opt/opsbox/apps/<name>/compose.yaml 生成注册表。
+func discoverProjectRegistry(c *ssh.Client) *projectRegistry {
+	out := sshx.RunSoft(c, "ls -1 /opt/opsbox/apps 2>/dev/null")
+	reg := &projectRegistry{Version: 1, Projects: map[string]projectEntry{}}
+	for _, name := range strings.Split(out, "\n") {
+		name = strings.TrimSpace(name)
+		if name == "" || name == "project.json" {
+			continue
+		}
+		cf := "/opt/opsbox/apps/" + name + "/compose.yaml"
+		compose := sshx.RunSoft(c, "cat "+shellQuoteAdopt(cf)+" 2>/dev/null")
+		if strings.TrimSpace(compose) == "" {
+			continue
+		}
+		title := name
+		if p, err := packages.Get(name); err == nil && p != nil && strings.TrimSpace(p.Title) != "" {
+			title = p.Title
+		}
+		reg.Projects[name] = projectEntry{
+			Project: title, ConfigFile: cf, SourceDir: "/opt/opsbox/apps/" + name,
+			Compose: compose, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(compose))), SyncedAt: time.Now().Unix(),
+		}
+	}
+	if len(reg.Projects) == 0 {
+		return nil
+	}
+	reg.UpdatedAt = time.Now().Unix()
+	return reg
 }

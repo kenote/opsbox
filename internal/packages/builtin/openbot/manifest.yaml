@@ -9,6 +9,7 @@ port: 0
 needs_domain: false
 open_app: false
 memory_mb: 2048
+data_owner: "1000:1000"
 health:
   type: container
 params:

@@ -159,6 +159,9 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	if err := writeRemote(client, path.Join(dir, "compose.yaml"), compose, "600"); err != nil {
 		return err
 	}
+	if err := writePkgFiles(client, pkg, dir, t); err != nil {
+		return err
+	}
 	ensureDataOwner(client, pkg, dir, params, t)
 
 	if pkg.MemoryMB > 0 {
@@ -587,6 +590,9 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 			}
 			if dep.Kind == "" || dep.Kind == "native" {
 				if pkg, perr := packages.Get(dep.Pkg); perr == nil {
+					if err := writePkgFiles(client, pkg, dir, t); err != nil {
+						return err
+					}
 					if params, derr := d.decryptParams(dep); derr == nil {
 						ensureDataOwner(client, pkg, dir, params, t)
 					}
@@ -640,7 +646,6 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 	}()
 	return t, nil
 }
-
 
 var (
 	imageRefRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{1,200}$`)
@@ -775,6 +780,9 @@ func (d *Deployer) upgradeRun(ctx context.Context, dep *store.Deployment, host *
 	if err := writeRemote(client, composePath, compose, "600"); err != nil {
 		return err
 	}
+	if err := writePkgFiles(client, pkg, dep.Dir, t); err != nil {
+		return err
+	}
 
 	t.Log("拉取新镜像…")
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dep.Dir)), t); err != nil {
@@ -851,6 +859,9 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 	if err := writeRemote(client, composePath, ver.Compose, "600"); err != nil {
 		return err
 	}
+	if err := writePkgFiles(client, pkg, dep.Dir, t); err != nil {
+		return err
+	}
 	t.Log("重建容器…")
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dep.Dir)), t); err != nil {
 		t.Logf("拉取失败，继续尝试本机镜像：%v", err)
@@ -888,6 +899,18 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 func renderText(src string, c packages.RenderCtx) (string, error) {
 	pkg := &packages.Package{Compose: src}
 	return pkg.Render(c)
+}
+
+// writePkgFiles 把应用包自带的文件（如 seccomp.json）写入应用目录。
+func writePkgFiles(c *ssh.Client, pkg *packages.Package, dir string, t *task.Task) error {
+	for name, data := range pkg.Files {
+		p := path.Join(dir, name)
+		if err := writeRemote(c, p, string(data), "644"); err != nil {
+			return err
+		}
+		t.Logf("写入 %s", p)
+	}
+	return nil
 }
 
 func writeRemote(c *ssh.Client, p, content, mode string) error {

@@ -401,13 +401,16 @@ func TestOpenBotRender(t *testing.T) {
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
-	for _, want := range []string{"ghcr.io/nightly-labs/openbot:latest", "container_name: opsbox-openbot", "seccomp=unconfined", "shm_size: 1g", "stop_grace_period: 60s", "- ./data:/data", "opsbox.managed"} {
+	for _, want := range []string{"ghcr.io/nightly-labs/openbot:latest", "container_name: opsbox-openbot", "seccomp=./seccomp.json", "shm_size: 1g", "stop_grace_period: 60s", "- ./data:/data", "opsbox.managed"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("模板缺少 %q\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "ports:") {
 		t.Error("openbot 不应暴露端口")
+	}
+	if _, ok := p.Files["seccomp.json"]; !ok || len(p.Files["seccomp.json"]) < 1000 {
+		t.Error("openbot 应随包携带 seccomp.json")
 	}
 	// data_dir 覆盖默认绑定目录
 	params["data_dir"] = "/mnt/data/openbot"

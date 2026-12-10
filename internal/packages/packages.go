@@ -20,7 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed builtin/*/manifest.yaml builtin/*/compose.yaml.tmpl
+//go:embed builtin/*/manifest.yaml builtin/*/compose.yaml.tmpl builtin/*/files
 var builtin embed.FS
 
 type Param struct {
@@ -64,9 +64,10 @@ type Manifest struct {
 
 type Package struct {
 	Manifest
-	Compose      string `json:"-"`
-	ManifestYAML string `json:"manifestYaml"`
-	Source       string `json:"source"` // builtin | custom
+	Compose      string            `json:"-"`
+	Files        map[string][]byte `json:"-"` // 随包附带的文件，部署时写入应用目录（如 seccomp.json）
+	ManifestYAML string            `json:"manifestYaml"`
+	Source       string            `json:"source"` // builtin | custom
 }
 
 var (
@@ -229,10 +230,36 @@ func builtinAll() ([]*Package, error) {
 				allErr = fmt.Errorf("读取 %s 模板: %w", e.Name(), err)
 				return
 			}
-			allPkg = append(allPkg, &Package{Manifest: m, Compose: string(cb), ManifestYAML: string(mb), Source: "builtin"})
+			files, ferr := readPkgFiles(dir)
+			if ferr != nil {
+				allErr = fmt.Errorf("读取 %s 附带文件: %w", e.Name(), ferr)
+				return
+			}
+			allPkg = append(allPkg, &Package{Manifest: m, Compose: string(cb), Files: files, ManifestYAML: string(mb), Source: "builtin"})
 		}
 	})
 	return allPkg, allErr
+}
+
+// readPkgFiles 读取 builtin/<name>/files/ 下的随包文件（相对路径 → 内容）。
+func readPkgFiles(dir string) (map[string][]byte, error) {
+	root := path.Join(dir, "files")
+	if _, err := fs.Stat(builtin, root); err != nil {
+		return nil, nil
+	}
+	out := map[string][]byte{}
+	err := fs.WalkDir(builtin, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := builtin.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		out[strings.TrimPrefix(p, root+"/")] = b
+		return nil
+	})
+	return out, err
 }
 
 func (m Manifest) validate() error {

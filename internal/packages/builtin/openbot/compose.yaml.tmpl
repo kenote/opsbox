@@ -1,0 +1,19 @@
+services:
+  openbot:
+    image: ghcr.io/nightly-labs/openbot:latest
+    container_name: opsbox-openbot
+    restart: unless-stopped
+    # Electron 沙箱依赖非特权用户命名空间，Docker 默认 seccomp 会拒绝启动。
+    security_opt:
+      - seccomp=unconfined
+      - no-new-privileges:true
+    shm_size: 1g
+    stop_grace_period: 60s
+    volumes:
+{{- if .P "data_dir" }}
+      - {{ .P "data_dir" }}:/data
+{{- else }}
+      - ./data:/data
+{{- end }}
+    labels:
+      opsbox.managed: "true"

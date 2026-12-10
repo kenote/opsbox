@@ -360,17 +360,62 @@ func TestDataOwnerManifests(t *testing.T) {
 
 func TestPrivateRegistryManifest(t *testing.T) {
 	p, err := Get("shiqu")
-	if err != nil { t.Fatal(err) }
-	if p.Registry != "ghcr.io" { t.Fatalf("registry = %q", p.Registry) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Registry != "ghcr.io" {
+		t.Fatalf("registry = %q", p.Registry)
+	}
 	params, err := p.ResolveParams(map[string]string{"registry_token": "ghp_test"})
-	if err != nil { t.Fatal(err) }
-	if params["registry_token"] != "ghp_test" { t.Fatal("token 未解析") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["registry_token"] != "ghp_test" {
+		t.Fatal("token 未解析")
+	}
 }
 
 func TestShiquPromotesAdmin(t *testing.T) {
 	p, err := Get("shiqu")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(p.Post) == 0 || !strings.Contains(p.Post[0], "is_owner=true") {
 		t.Fatalf("post = %#v", p.Post)
+	}
+}
+
+func TestOpenBotRender(t *testing.T) {
+	p, err := Get("openbot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Port != 0 || p.NeedsDomain {
+		t.Errorf("openbot 不应占端口/域名: port=%d domain=%v", p.Port, p.NeedsDomain)
+	}
+	params, err := p.ResolveParams(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.Render(RenderCtx{Host: "10.0.0.1", Params: params})
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	for _, want := range []string{"ghcr.io/nightly-labs/openbot:latest", "container_name: opsbox-openbot", "seccomp=unconfined", "shm_size: 1g", "stop_grace_period: 60s", "- ./data:/data", "opsbox.managed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("模板缺少 %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ports:") {
+		t.Error("openbot 不应暴露端口")
+	}
+	// data_dir 覆盖默认绑定目录
+	params["data_dir"] = "/mnt/data/openbot"
+	out2, err := p.Render(RenderCtx{Host: "10.0.0.1", Params: params})
+	if err != nil {
+		t.Fatalf("data_dir 渲染失败: %v", err)
+	}
+	if !strings.Contains(out2, "- /mnt/data/openbot:/data") {
+		t.Errorf("data_dir 未生效:\n%s", out2)
 	}
 }

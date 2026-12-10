@@ -1,0 +1,18 @@
+name: openbot
+title: OpenBot
+version: "1.0.0"
+category: AI 代理
+description: Nightly Labs 的开源个人 AI 代理服务器（Electron 容器）。不提供网页界面，首次部署后需在 VPS 执行 docker exec -it opsbox-openbot openbot login 登录账号，再用 openbot.run/app 或手机端连接。
+image: ghcr.io/nightly-labs/openbot:latest
+container: opsbox-openbot
+port: 0
+needs_domain: false
+open_app: false
+memory_mb: 2048
+health:
+  type: container
+params:
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用应用目录下的 ./data；填绝对路径（如 /mnt/data/openbot）可放到指定位置
+    pattern: ^/.*

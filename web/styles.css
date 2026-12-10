@@ -534,3 +534,10 @@ label.checkbox input { width: auto; margin: 0; }
 .pw-eye .eye-off { display: none; }
 .pw-eye.on .eye-off { display: block; }
 .pw-eye.on .eye-on { display: none; }
+
+/* 接管已有服务：顶部筛选栏 */
+.adopt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 12px;background:var(--panel,#fff);border:1px solid var(--line);border-radius:10px}
+.adopt-bar label{margin:0;white-space:nowrap}
+.adopt-bar select.input{width:220px;max-width:100%}
+.adopt-bar input.input{width:180px;max-width:100%}
+.adopt-bar .btn{height:34px}

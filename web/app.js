@@ -1311,13 +1311,15 @@ async function adoptDialog() {
   const m = openModal({
     title: '接管已有服务',
     wide: true,
-    body: `<div class="row gap8" style="flex-wrap:wrap;align-items:center">
-        <select class="input" id="adoptHost" style="max-width:260px">${hosts.map((h) => `<option value="${h.id}">${esc(h.alias)} · ${esc(h.ip)}</option>`).join('')}</select>
-        <input class="input" id="adoptPP" type="password" placeholder="私钥密码（如需要）" style="max-width:180px">
-        <button class="btn" id="adoptScan">扫描</button>
+    body: `<div class="adopt-bar">
+        <label class="small muted" for="adoptHost">主机</label>
+        <select class="input" id="adoptHost">${hosts.map((h) => `<option value="${h.id}">${esc(h.alias)} · ${esc(h.ip)}</option>`).join('')}</select>
+        <label class="small muted" for="adoptPP">私钥密码</label>
+        <input class="input" id="adoptPP" type="password" placeholder="如需要" autocomplete="off">
+        <button class="btn" id="adoptScan">获取配置</button>
         <span class="small muted" id="adoptScanInfo"></span>
       </div>
-      <p class="small muted" style="margin:10px 0 0">读取 /opt/opsbox/apps/project.json，选择项目纳入管理（不重建容器、不扫描容器）。</p>
+      <p class="small muted" style="margin:2px 0 0">读取 /opt/opsbox/apps/project.json，选择项目纳入管理（不重建容器、不扫描容器）。</p>
       <div id="adoptResult" style="margin-top:4px"></div>`,
     footer: '<button class="btn" data-close>关闭</button>',
   });
@@ -1327,7 +1329,7 @@ async function adoptDialog() {
   $('#adoptScan').onclick = async () => {
     const hostId = $('#adoptHost').value;
     const pp = $('#adoptPP').value || '';
-    $('#adoptScanInfo').textContent = '扫描中…';
+    $('#adoptScanInfo').textContent = '读取中…';
     try {
       const r = await api(`/hosts/${hostId}/adopt/scan?passphrase=` + encodeURIComponent(pp));
       $('#adoptScanInfo').textContent = '';
@@ -1341,7 +1343,7 @@ async function adoptDialog() {
         <div id="adoptForm" style="display:none;margin-top:14px"></div>`;
     } catch (e) {
       $('#adoptScanInfo').textContent = '';
-      toast('扫描失败：' + e.message, 'bad');
+      toast('获取配置失败：' + e.message, 'bad');
     }
   };
 

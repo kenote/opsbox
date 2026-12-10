@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kenote/opsbox/internal/deploy"
+	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/packages"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
@@ -198,26 +200,107 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteDeployment 默认只删本地记录；purge=1 时同时停止并删除容器与应用目录（数据卷保留）。
+var domainPattern = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$`)
+
 func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var body struct {
-		Port *int `json:"port"`
+		Port       *int    `json:"port"`
+		Domain     *string `json:"domain"`
+		Passphrase string  `json:"passphrase"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if body.Port == nil || *body.Port < 1 || *body.Port > 65535 {
-		writeErr(w, http.StatusBadRequest, "端口需在 1–65535 之间")
-		return
-	}
-	if err := s.Store.UpdateDeploymentPort(r.Context(), id, *body.Port); err != nil {
+	dep, err := s.Store.GetDeployment(r.Context(), id)
+	if err != nil {
 		writeErr(w, http.StatusNotFound, "部署记录不存在")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	changed := false
+	if body.Port != nil {
+		if *body.Port < 1 || *body.Port > 65535 {
+			writeErr(w, http.StatusBadRequest, "端口需在 1–65535 之间")
+			return
+		}
+		if err := s.Store.UpdateDeploymentPort(r.Context(), id, *body.Port); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		dep.Port = *body.Port
+		changed = true
+	}
+	if body.Domain != nil {
+		domain := strings.TrimSpace(*body.Domain)
+		if domain != "" {
+			if !domainPattern.MatchString(domain) {
+				writeErr(w, http.StatusBadRequest, "域名格式不正确（如 app.example.com）")
+				return
+			}
+			if dep.Port <= 0 {
+				writeErr(w, http.StatusBadRequest, "先设置访问端口，再绑定域名")
+				return
+			}
+			h, err := s.Store.GetHost(r.Context(), dep.HostID)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, "部署记录的主机已删除")
+				return
+			}
+			target, err := s.target(r.Context(), h, body.Passphrase)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			c, _, err := sshx.Dial(target)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, "SSH 连接失败："+err.Error())
+				return
+			}
+			defer c.Close()
+			info := gateway.Detect(c)
+			if !info.Available() {
+				writeErr(w, http.StatusBadGateway, "主机上没有可用的 Caddy 网关，无法自动配置 HTTPS")
+				return
+			}
+			if err := gateway.EnsureSite(c, info, domain, fmt.Sprintf("127.0.0.1:%d", dep.Port)); err != nil {
+				writeErr(w, http.StatusBadGateway, "站点写入失败："+err.Error())
+				return
+			}
+		}
+		var warn string
+		if domain == "" && dep.Domain != "" && dep.HostID != "" {
+			if h, err := s.Store.GetHost(r.Context(), dep.HostID); err == nil {
+				if target, err := s.target(r.Context(), h, body.Passphrase); err == nil {
+					if c, _, err := sshx.Dial(target); err == nil {
+						info := gateway.Detect(c)
+						if info.Available() {
+							if err := gateway.RemoveSite(c, info, dep.Domain); err != nil {
+								warn = "旧站点文件删除失败：" + err.Error()
+							}
+						}
+						c.Close()
+					}
+				}
+			}
+		}
+		if err := s.Store.UpdateDeploymentDomain(r.Context(), id, domain); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		dep.Domain = domain
+		changed = true
+		if warn != "" {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deployment": dep, "warning": warn})
+			return
+		}
+	}
+	if !changed {
+		writeErr(w, http.StatusBadRequest, "没有需要更新的字段")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deployment": dep})
 }
-
 func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	dep, err := s.Store.GetDeployment(r.Context(), id)

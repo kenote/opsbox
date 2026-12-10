@@ -1032,6 +1032,14 @@
     '协议': 'Protocol',
     '轮换后旧令牌立即失效，所有已打开的页面都需要用新链接重新进入。确定继续？': 'The old token stops working immediately; every open page must be reopened with the new link. Continue?',
   });
+  Object.assign(EN, {
+    '绑定域名': 'Bind domain',
+    '更换域名': 'Change domain',
+    '请先设置访问端口': 'Set the access port first',
+    '域名已绑定，证书签发可能需要几十秒': 'Domain bound; certificate issuance may take a few dozen seconds',
+    '域名需已解析到这台主机（A/AAAA 记录），保存后 Caddy 会自动申请 HTTPS 证书。': 'The domain must already point to this host (A/AAAA). Caddy will request an HTTPS certificate after saving.',
+    '如 app.example.com': 'e.g. app.example.com',
+  });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
     '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',

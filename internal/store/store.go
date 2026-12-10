@@ -626,6 +626,11 @@ func (s *Store) UpdateDeploymentPort(ctx context.Context, id string, port int) e
 	return err
 }
 
+func (s *Store) UpdateDeploymentDomain(ctx context.Context, id, domain string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET domain = ?, updated_at = ? WHERE id = ?`, domain, now(), id)
+	return err
+}
+
 func (s *Store) UpdateDeployment(ctx context.Context, d *Deployment) error {
 	d.UpdatedAt = now()
 	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET status=?, domain=?, port=?, dir=?, last_error=?, params_enc=?, updated_at=? WHERE id=?`,

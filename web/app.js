@@ -1662,6 +1662,7 @@ async function viewAppDetail(id) {
       <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
+        ${(adopted || project) && d.port > 0 ? `<button class="btn ghost" data-act="bindDomain" data-id="${d.id}">${d.domain ? '更换域名' : '绑定域名'}</button>` : ''}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
         ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
@@ -4148,6 +4149,26 @@ async function setDeploymentPort(depId) {
   } catch (e) { toast('设置失败：' + e.message, 'err'); }
 }
 
+
+async function bindDeploymentDomain(depId) {
+  let data;
+  try { data = await api('/deployments/' + depId); } catch (e) { return toast(e.message, 'err'); }
+  const d = data.deployment;
+  if (!d.port || d.port < 1) return toast('请先设置访问端口', 'err');
+  const host = S.hosts.find((h) => h.id === d.hostId) || await api('/hosts/' + d.hostId).catch(() => null);
+  let pp = '';
+  if (host && needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
+  const v = await askModal(d.domain ? '更换域名' : '绑定域名', '域名需已解析到这台主机（A/AAAA 记录），保存后 Caddy 会自动申请 HTTPS 证书。', '如 app.example.com');
+  if (v === null) return;
+  const domain = v.trim();
+  if (!domain) return toast('请填写域名', 'err');
+  try {
+    await api('/deployments/' + depId, { method: 'PATCH', body: JSON.stringify({ domain, passphrase: pp }) });
+    toast('域名已绑定，证书签发可能需要几十秒');
+    viewAppDetail(depId);
+  } catch (e) { toast('绑定失败：' + e.message, 'err'); }
+}
+
 async function openTunnelApp(depId) {
   const data = await api('/deployments/' + depId);
   const d = data.deployment;
@@ -4548,6 +4569,7 @@ document.addEventListener('click', async (e) => {
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);
       case 'setDepPort': return setDeploymentPort(id);
+      case 'bindDomain': return bindDeploymentDomain(id);
       case 'depTasks': return go('#/tasks');
       case 'containerLogs': return containerLogs(el.dataset.pkg);
       case 'pairDep': return openPair(id);

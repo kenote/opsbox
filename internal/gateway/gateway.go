@@ -166,3 +166,33 @@ func EnsureSite(c *ssh.Client, info Info, domain, target string) error {
 		return fmt.Errorf("未检测到可用的 Caddy 网关")
 	}
 }
+
+// RemoveSite 删除站点文件并 reload；用于解除域名绑定。
+func RemoveSite(c *ssh.Client, info Info, domain string) error {
+	switch info.Type {
+	case "opsbox-docker", "docker":
+		dir := info.SiteDir
+		if dir == "" {
+			return fmt.Errorf("网关容器 %s 没有可写的站点目录", info.Container)
+		}
+		sshx.RunSoft(c, fmt.Sprintf(`rm -f %s`, shellQuote(dir+"/"+domain+".caddy")))
+		if out, err := sshx.Run(c, fmt.Sprintf(`docker exec %s caddy reload --config /etc/caddy/Caddyfile`, shellQuote(info.Container))); err != nil {
+			return fmt.Errorf("reload Caddy 失败: %v %s", err, firstLine(out))
+		}
+		return nil
+	case "systemd":
+		dir := info.SiteDir
+		if dir == "" {
+			dir = "/etc/caddy/opsbox-apps"
+		}
+		sshx.RunSoft(c, fmt.Sprintf(`rm -f %s`, shellQuote(dir+"/"+domain+".caddy")))
+		if out, err := sshx.Run(c, `systemctl reload caddy`); err != nil {
+			if out2, err2 := sshx.Run(c, `caddy reload --config /etc/caddy/Caddyfile`); err2 != nil {
+				return fmt.Errorf("reload Caddy 失败: %v %s / %s", err, firstLine(out), firstLine(out2))
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("未检测到可用的 Caddy 网关")
+	}
+}

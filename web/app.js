@@ -35,6 +35,8 @@ function esc(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+// pt: 英文环境下翻译后端/包内自带文案（如应用标题、参数标签、帮助）
+const pt = (x) => { const v = x == null ? '' : String(x); return window.opsboxT ? window.opsboxT(v) : v; };
 function fmtBytes(n) {
   n = Number(n || 0);
   if (n < 1024) return n + ' B';
@@ -485,7 +487,7 @@ async function viewHost(id, tab) {
   const main = $('#hostMain');
   if (!tab) {
     const depRows = (deps || []).map((d) => `<div class="list-row">
-      <div class="grow"><a href="#/apps/${d.id}">${esc(d.pkgTitle)}</a> ${d.domain ? `<span class="small muted">${esc(d.domain)}</span>` : ''}</div>
+      <div class="grow"><a href="#/apps/${d.id}">${esc(pt(d.pkgTitle))}</a> ${d.domain ? `<span class="small muted">${esc(d.domain)}</span>` : ''}</div>
       ${statusBadge(d.status)}</div>`).join('');
     main.innerHTML = `
       <div id="infoArea" data-host="${id}"></div>
@@ -1444,7 +1446,7 @@ async function viewApps() {
   const depRows = deps.map((d) => {
     const host = hosts.find((h) => h.id === d.hostId);
     return `<tr class="click" data-act="openApp" data-id="${d.id}">
-      <td><b>${esc(d.pkgTitle)}</b><div class="small muted">${esc(d.domain || '无域名')}</div></td>
+      <td><b>${esc(pt(d.pkgTitle))}</b><div class="small muted">${esc(d.domain || '无域名')}</div></td>
       <td>${statusBadge(d.status)}</td>
       <td class="small">${esc(host ? host.alias : '—')}</td>
       <td class="small mono">${esc(d.domain || '')}</td>
@@ -1559,20 +1561,20 @@ async function viewDeploy(pkgName, hostId) {
   if (!S.keys.length) S.keys = await api('/keys').catch(() => []);
   const pkg = pkgs.find((p) => p.name === pkgName);
   if (!pkg) { setCrumb('<b>应用市场</b>'); $('#view').innerHTML = '<div class="empty">应用包不存在</div>'; return; }
-  setCrumb(`<a href="#/apps">应用市场</a> / <b>部署 ${esc(pkg.title)}</b>`);
+  setCrumb(`<a href="#/apps">应用市场</a> / <b>部署 ${esc(pt(pkg.title))}</b>`);
   setTopActions('');
   const sshHosts = hosts.filter((h) => (h.protocol || 'ssh') === 'ssh');
   const hostOpts = sshHosts.map((h) => `<option value="${h.id}" ${h.id === hostId ? 'selected' : ''}>${esc(h.alias)} · ${esc(h.ip)}</option>`).join('');
   const pparams = (pkg.params || []).filter((p) => !p.hidden).map((p) => {
-    const help = p.help ? `<div class="small muted" style="margin-top:3px">${esc(p.help)}</div>` : '';
+    const help = p.help ? `<div class="small muted" style="margin-top:3px">${esc(pt(p.help))}</div>` : '';
     const def = p.secret ? '' : (p.default || '');
     const ph = p.secret ? (p.generate ? '留空自动生成' : '请输入') : (p.default || '');
-    return `<div class="full"><label>${esc(p.label || p.key)}${p.required ? ' <span style="color:var(--bad)">*</span>' : ''}</label>
+    return `<div class="full"><label>${esc(pt(p.label || p.key))}${p.required ? ' <span style="color:var(--bad)">*</span>' : ''}</label>
       <input data-param="${esc(p.key)}" type="${p.secret ? 'password' : 'text'}" value="${esc(def)}" placeholder="${esc(ph)}" ${p.required ? 'required' : ''}>${help}</div>`;
   }).join('');
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">部署 ${esc(pkg.title)}</h1>
-      <div class="page-sub">${esc(pkg.description || '')}</div></div></div>
+    <div class="page-head"><div><h1 class="page-title">部署 ${esc(pt(pkg.title))}</h1>
+      <div class="page-sub">${esc(pt(pkg.description || ''))}</div></div></div>
     <div class="steps"><div class="step on"><span class="n">1</span>选择目标</div><div class="step-line"></div>
       <div class="step"><span class="n">2</span>填写参数</div><div class="step-line"></div><div class="step"><span class="n">3</span>执行部署</div></div>
     ${sshHosts.length ? '' : `<div class="card" style="margin-bottom:16px"><div class="card-body small muted">没有可用的 SSH 主机（FTP 主机仅做文件管理），<a href="#/hosts">先添加主机</a>。</div></div>`}
@@ -1631,7 +1633,7 @@ async function viewDeploy(pkgName, hostId) {
         passphrase: ($('#fPassWrap') && !$('#fPassWrap').hidden && $('#fPass')) ? $('#fPass').value : '',
         skipCaddy: skip,
       } });
-      openTaskTerminal(res.taskId, `部署 ${pkg.title}`, (d) => {
+      openTaskTerminal(res.taskId, `部署 ${pt(pkg.title)}`, (d) => {
         setTimeout(() => { if (d.status === 'done') go('#/apps/' + res.deployment.id); else route(); }, 900);
       });
     } catch (e) {
@@ -1645,7 +1647,7 @@ async function viewDeploy(pkgName, hostId) {
 async function viewAppDetail(id) {
   const data = await api('/deployments/' + id);
   const d = data.deployment, host = d.hostId ? await api('/hosts/' + d.hostId).catch(() => null) : null;
-  setCrumb(`<a href="#/apps">应用市场</a> / <b>${esc(d.pkgTitle)}</b>${d.hostId && host ? ` · <a href="#/hosts/${esc(d.hostId)}">${esc(host.alias)}</a>` : ''}`);
+  setCrumb(`<a href="#/apps">应用市场</a> / <b>${esc(pt(d.pkgTitle))}</b>${d.hostId && host ? ` · <a href="#/hosts/${esc(d.hostId)}">${esc(host.alias)}</a>` : ''}`);
   setTopActions('');
   const adopted = d.kind === 'adopted';
   const project = d.kind === 'project';
@@ -1656,7 +1658,7 @@ async function viewAppDetail(id) {
       ? `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`
       : `<button class="btn" data-act="setDepPort" data-id="${d.id}">设置访问端口</button>`);
   $('#view').innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">${esc(d.pkgTitle)}</h1>
+    <div class="page-head"><div><h1 class="page-title">${esc(pt(d.pkgTitle))}</h1>
       <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
@@ -4185,7 +4187,7 @@ async function upgradeDeployment(id) {
   const d = data.deployment;
   const cur = (data.package && data.package.image) || '';
   const mask = openModal({
-    title: '升级 ' + d.pkgTitle,
+    title: '升级 ' + pt(d.pkgTitle),
     body: `<p class="small muted" style="margin-top:0">替换容器镜像并重建容器。升级前会自动保存 compose 快照，健康检查失败会自动恢复旧版本。</p>
       <label>目标镜像</label><input class="input" id="upImage" placeholder="${esc(cur || '例如 gitea/gitea:1.23.0')}" autocomplete="off">
       <div class="small muted" style="margin-top:8px">当前版本 v${esc(d.version || '')}${cur ? ' · 当前镜像 ' + esc(cur) : ''}；数据库类应用升级后通常无法降级回退。</div>`,
@@ -4238,7 +4240,7 @@ async function openPair(id) {
   let dep;
   try { dep = await api('/deployments/' + id); } catch (e) { return toast(e.message); }
   const mask = openModal({
-    title: '生成配对码 · ' + dep.pkgTitle,
+    title: '生成配对码 · ' + pt(dep.pkgTitle),
     body: `
       <div class="form-grid">
         <label class="field">有效期
@@ -4629,7 +4631,7 @@ async function viewHostFTPUsers(host, main, dep) {
   try { users = (await api('/deployments/' + dep.id + '/ftp/users')).users || []; }
   catch (e) { main.innerHTML = '<div class="card"><div class="card-body"><span class="badge bad">读取失败</span> ' + esc(e.message) + '</div></div>'; return; }
   const rows = users.map((u) => '<tr><td class="mono">' + esc(u.username) + '</td><td class="mono small">' + esc(u.folder) + '</td><td class="r"><button class="btn sm" data-ftpuser-edit="' + esc(u.username) + '">修改</button> <button class="btn sm danger" data-ftpuser-del="' + esc(u.username) + '">删除</button></td></tr>').join('');
-  main.innerHTML = '<div class="card"><div class="card-head"><h3>FTP 用户</h3><span class="hint">' + esc(dep.pkgTitle) + ' · 端口 ' + dep.port + '</span></div>' +
+  main.innerHTML = '<div class="card"><div class="card-head"><h3>FTP 用户</h3><span class="hint">' + esc(pt(dep.pkgTitle)) + ' · 端口 ' + dep.port + '</span></div>' +
     '<div class="card-body">' +
       '<div class="small muted" style="margin-bottom:12px">保存后会重建容器，FTP 连接会短暂中断；用户目录必须在 /ftp/ 下才会持久化，删除用户不会删除其文件。</div>' +
       '<div class="table-wrap"><table class="table"><thead><tr><th>用户名</th><th>用户目录</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="3" class="muted">还没有用户</td></tr>') + '</tbody></table></div>' +

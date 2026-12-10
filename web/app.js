@@ -1663,7 +1663,7 @@ async function viewAppDetail(id) {
         ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>`}
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
-        <button class="${project ? 'btn ghost' : 'btn danger'}" data-act="delDep" data-id="${d.id}">${project ? '移除记录' : '卸载'}</button>
+        <button class="btn ghost" data-act="delDep" data-id="${d.id}">移除记录</button>
       </div></div>
     <div class="grid4" style="margin-bottom:16px">
       <div class="stat"><div class="k">状态</div><div style="margin-top:6px">${statusBadge(d.status)}</div>${d.lastError ? `<div class="small" style="color:var(--bad);margin-top:6px">${esc(d.lastError)}</div>` : ''}</div>
@@ -4594,7 +4594,7 @@ document.addEventListener('click', async (e) => {
       case 'exportPkg': return exportPackage(el.dataset.pkg);
       case 'delPkg': return deletePackage(el.dataset.pkg);
       case 'importPkg': return importPackage();
-      case 'delDep': return deleteDeploymentRecord(id);
+      case 'delDep': return removeDeploymentRecord(id);
       case 'rmDep': return removeDeploymentRecord(id);
       case 'clearDeps': return clearDeploymentRecords();
       case 'testHost': return testHostDialog(id);

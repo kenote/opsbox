@@ -1437,7 +1437,7 @@ async function viewApps() {
       <td class="small">${esc(host ? host.alias : '—')}</td>
       <td class="small mono">${esc(d.domain || '')}</td>
       <td class="small muted">${ago(d.createdAt)}</td>
-      <td class="td-actions"><button class="btn sm ghost ${d.kind === 'project' ? '' : 'danger'}" data-act="delDep" data-id="${d.id}">${d.kind === 'project' ? '移除记录' : d.kind === 'adopted' ? '停止并移除' : '卸载'}</button></td>
+      <td class="td-actions"><button class="btn sm ghost" data-act="rmDep" data-id="${d.id}">移除记录</button></td>
     </tr>`;
   }).join('');
   $('#view').innerHTML = `
@@ -1524,6 +1524,16 @@ async function deleteDeploymentRecord(id) {
     toast(project ? '已移除项目记录' : '已卸载');
     viewApps();
   } catch (e) { toast('清除失败：' + e.message, 'err'); }
+}
+
+async function removeDeploymentRecord(id) {
+  const ok = await confirmModal('移除记录', '只删除本地记录，不会停止或删除服务器上的容器（在应用详情页可执行卸载）。', '移除记录', true);
+  if (!ok) return;
+  try {
+    await api('/deployments/' + id, { method: 'DELETE' });
+    toast('已移除记录');
+    viewApps();
+  } catch (e) { toast('移除失败：' + e.message, 'err'); }
 }
 
 async function clearDeploymentRecords() {
@@ -4585,6 +4595,7 @@ document.addEventListener('click', async (e) => {
       case 'delPkg': return deletePackage(el.dataset.pkg);
       case 'importPkg': return importPackage();
       case 'delDep': return deleteDeploymentRecord(id);
+      case 'rmDep': return removeDeploymentRecord(id);
       case 'clearDeps': return clearDeploymentRecords();
       case 'testHost': return testHostDialog(id);
       case 'hostInfo': return loadHostInfo(id, true);

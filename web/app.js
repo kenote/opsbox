@@ -496,6 +496,7 @@ async function viewHost(id, tab) {
           <div class="card-body">${depRows || '<span class="muted small">还没有部署应用</span>'}</div></div>
         <div class="card"><div class="card-head"><h3>连接信息</h3></div>
           <div class="card-body"><dl class="kv">
+            <dt>地区</dt><dd>${host.region ? `${host.countryCode ? flagEmoji(host.countryCode) + ' ' : ''}${esc(host.region)}` : '—'} <button class="btn sm" data-act="refreshRegion" data-id="${id}">刷新地区</button></dd>
             <dt>主机密钥</dt><dd class="mono small">${esc(host.hostKeyFp || '尚未记录（首次连接自动记录）')}${isFTP ? '' : `<div style="margin-top:6px"><button class="btn sm" data-act="retrust" data-id="${id}">重新识别指纹</button></div>`}</dd>
             <dt>最近在线</dt><dd>${ago(host.lastSeenAt)}</dd>
             <dt>状态</dt><dd>${statusBadge(host.status)}</dd>
@@ -1524,6 +1525,16 @@ async function deleteDeploymentRecord(id) {
     toast(project ? '已移除项目记录' : '已卸载');
     viewApps();
   } catch (e) { toast('清除失败：' + e.message, 'err'); }
+}
+
+async function refreshHostRegion(id) {
+  try {
+    const h = await api('/hosts/' + id + '/region', { method: 'POST' });
+    const i = (S.hosts || []).findIndex((x) => x.id === id);
+    if (i >= 0) S.hosts[i] = h;
+    toast('地区已更新：' + (h.region || '—'));
+    await viewHost(id);
+  } catch (e) { toast('刷新地区失败：' + e.message, 'bad'); }
 }
 
 async function removeDeploymentRecord(id) {
@@ -4533,6 +4544,7 @@ document.addEventListener('click', async (e) => {
       case 'editHost': return addHostDialog(S.hosts.find((h) => h.id === id));
       case 'rebootHost': return rebootHost(id);
       case 'retrust': return retrustHost(id);
+      case 'refreshRegion': return refreshHostRegion(id);
       case 'openHost': return go('#/hosts/' + id);
       case 'adoptService': return adoptDialog();
       case 'adoptProjectPick': return adoptProjectPrompt(e.target.closest('[data-act]'));

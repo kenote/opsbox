@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/packages"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
@@ -28,6 +29,7 @@ type projectEntry struct {
 	Project    string `json:"project"`
 	Port       int    `json:"port,omitempty"`
 	Version    string `json:"version,omitempty"`
+	Domain     string `json:"domain,omitempty"`
 	ConfigFile string `json:"configFile"`
 	SourceDir  string `json:"sourceDir"`
 	Compose    string `json:"compose"`
@@ -46,6 +48,7 @@ type projectMeta struct {
 	Project    string `json:"project"`
 	Port       int    `json:"port,omitempty"`
 	Version    string `json:"version,omitempty"`
+	Domain     string `json:"domain,omitempty"`
 	ConfigFile string `json:"configFile"`
 	SourceDir  string `json:"sourceDir"`
 	ArchiveDir string `json:"archiveDir"`
@@ -250,6 +253,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 	for _, d := range existing {
 		byPkg[d.Pkg] = d
 	}
+	sites := readSiteInfo(client, gateway.Detect(client).SiteDir)
 	added, updated := 0, 0
 	changed := false
 	for name, e := range reg.Projects {
@@ -273,6 +277,20 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 				changed = true
 			}
 		}
+		if e.Domain == "" {
+			hp := composePublishedPort(e.Compose)
+			if hp == 0 {
+				hp = e.Port
+			}
+			for _, si := range sites {
+				if si.Port == hp {
+					e.Domain = si.Domain
+					reg.Projects[name] = e
+					changed = true
+					break
+				}
+			}
+		}
 		if p, perr := packages.Get(name); perr == nil && p != nil {
 			if title != p.Title {
 				title = p.Title
@@ -290,6 +308,9 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			}
 			if d.Version == "" && e.Version != "" {
 				d.Version = e.Version
+			}
+			if d.Domain == "" && e.Domain != "" {
+				d.Domain = e.Domain
 			}
 			if d.Dir == "" {
 				d.Dir = e.SourceDir

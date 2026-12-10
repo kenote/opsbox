@@ -276,6 +276,9 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		if d, ok := byPkg[pkg]; ok {
 			d.Meta = meta
 			d.PkgTitle = title
+			if d.Port == 0 && e.Port > 0 {
+				d.Port = e.Port
+			}
 			if d.Dir == "" {
 				d.Dir = e.SourceDir
 			}
@@ -296,7 +299,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		dep := &store.Deployment{
-			HostID: hostID, Pkg: pkg, PkgTitle: title, Dir: e.SourceDir,
+			HostID: hostID, Pkg: pkg, PkgTitle: title, Port: e.Port, Dir: e.SourceDir,
 			Status: "running", Kind: "project", Meta: meta,
 		}
 		if err := s.Store.CreateDeployment(r.Context(), dep); err == nil {

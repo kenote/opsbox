@@ -1658,7 +1658,7 @@ async function viewAppDetail(id) {
     <div class="grid4" style="margin-bottom:16px">
       <div class="stat"><div class="k">状态</div><div style="margin-top:6px">${statusBadge(d.status)}</div>${d.lastError ? `<div class="small" style="color:var(--bad);margin-top:6px">${esc(d.lastError)}</div>` : ''}</div>
       <div class="stat"><div class="k">域名</div><div class="v" style="font-size:16px;line-height:1.8">${esc(d.domain || '未绑定')}</div><div class="d small">${d.domain ? 'HTTPS 由 Caddy 自动管理' : '端口直连'}</div></div>
-      <div class="stat"><div class="k">容器端口</div><div class="v">${d.port}</div><div class="d small">绑定 127.0.0.1</div></div>
+      <div class="stat"><div class="k">容器端口</div><div class="v">${d.port > 0 ? d.port : '—'}</div><div class="d small">${d.port > 0 ? '绑定 127.0.0.1' : '无发布端口'}</div></div>
       <div class="stat"><div class="k">部署时间</div><div class="v" style="font-size:16px;line-height:1.8">${ago(d.createdAt)}</div><div class="d small mono">${esc((d.dir || '').split('/').pop() || '')}</div></div>
     </div>
     <div class="grid2 stack">

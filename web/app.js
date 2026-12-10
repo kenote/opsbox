@@ -1653,7 +1653,7 @@ async function viewAppDetail(id) {
         ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>`}
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
-        <button class="btn danger" data-act="delDep" data-id="${d.id}">卸载</button>
+        <button class="${project ? 'btn ghost' : 'btn danger'}" data-act="delDep" data-id="${d.id}">${project ? '移除记录' : '卸载'}</button>
       </div></div>
     <div class="grid4" style="margin-bottom:16px">
       <div class="stat"><div class="k">状态</div><div style="margin-top:6px">${statusBadge(d.status)}</div>${d.lastError ? `<div class="small" style="color:var(--bad);margin-top:6px">${esc(d.lastError)}</div>` : ''}</div>
@@ -4619,10 +4619,6 @@ document.addEventListener('click', async (e) => {
         const h = location.hash;
         if (!h || h === '#/' || h === '#/hosts') { await viewHosts(); updateSideStats(); }
         else go('#/hosts');
-        return;
-      }
-      case 'delDep': {
-        toast('卸载接口还没接，先在 VPS 上执行 docker compose down --remove-orphans');
         return;
       }
     }

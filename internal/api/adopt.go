@@ -567,10 +567,11 @@ func (s *Server) adoptProject(w http.ResponseWriter, r *http.Request) {
 	}
 	dir := filepath.Dir(cfg)
 	warn := ""
-	m, aerr := ensureProjectArchive(c, req.Project, cfg)
+	entry, aerr := upsertProjectEntry(c, req.Project, cfg)
+	m := projectMetaFromEntry(entry)
 	if aerr != nil {
-		warn = "配置归档失败（不影响接管）：" + aerr.Error()
-		m = projectMeta{Project: req.Project, ConfigFile: cfg, SourceDir: dir}
+		warn = "项目配置写入 " + projectRegistryPath + " 失败（不影响接管）：" + aerr.Error()
+		m = projectMeta{Project: req.Project, ConfigFile: cfg, SourceDir: dir, ArchiveDir: projectRegistryPath}
 	}
 	dep := &store.Deployment{
 		HostID: hostID, Pkg: "project:" + req.Project, PkgTitle: name,

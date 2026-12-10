@@ -465,7 +465,7 @@ async function viewHost(id, tab) {
     topActs = `<button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;
   } else topActs = tab
     ? `<button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn" data-act="rebootHost" data-id="${id}">重启</button><button class="btn" data-act="bootstrap" data-id="${id}">部署基础环境</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`
-    : `<button class="btn" data-act="refreshHost" data-id="${id}">刷新</button><button class="btn" data-act="hostInfo" data-id="${id}">采集系统信息</button><button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn" data-act="rebootHost" data-id="${id}">重启</button><button class="btn" data-act="bootstrap" data-id="${id}">部署基础环境</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;
+    : `<button class="btn" data-act="refreshHost" data-id="${id}">刷新</button><button class="btn" data-act="hostInfo" data-id="${id}">采集系统信息</button><button class="btn" data-act="testHost" data-id="${id}">测试连接</button><button class="btn" data-act="editHost" data-id="${id}">编辑</button><button class="btn" data-act="rebootHost" data-id="${id}">重启</button><button class="btn" data-act="bootstrap" data-id="${id}">部署基础环境</button><button class="btn" data-act="syncHostProjects" data-id="${id}">同步项目配置</button><button class="btn danger" data-act="delHost" data-id="${id}">删除</button>`;
   setTopActions(topActs);
   const nav = tabs.map(([k, name, ico]) => `<a href="#/hosts/${id}${k ? '/' + k : ''}" data-tab="${k}" class="${k === tab ? 'on' : ''}"><span class="ico">${ico}</span>${name}</a>`).join('');
   const solo = tabs.length === 1;
@@ -4186,6 +4186,19 @@ async function syncProjectConfig(id) {
   } catch (e) { toast('同步失败：' + e.message, 'err'); }
 }
 
+async function syncHostProjects(id) {
+  let host = S.hosts.find((h) => h.id === id) || null;
+  if (!host) host = await api('/hosts/' + id).catch(() => null);
+  let pp = '';
+  if (host && needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
+  try {
+    const r = await api('/hosts/' + id + '/projects/sync', { method: 'POST', body: JSON.stringify({ passphrase: pp }) });
+    toast('同步完成：新增 ' + r.added + '、更新 ' + r.updated + '（共 ' + r.projects + ' 个项目）');
+    const cur = location.hash.replace(/^#\//, '');
+    if (cur.startsWith('hosts/' + id)) viewHost(id, cur.split('/')[2] || 'overview');
+  } catch (e) { toast('同步失败：' + e.message, 'bad'); }
+}
+
 async function viewProjectConfig(id) {
   try {
     const m = await api('/deployments/' + id + '/config');
@@ -4600,6 +4613,7 @@ document.addEventListener('click', async (e) => {
       case 'setDepPort': return setDeploymentPort(id);
       case 'bindDomain': return bindDeploymentDomain(id);
       case 'syncProjectConfig': return syncProjectConfig(id);
+      case 'syncHostProjects': return syncHostProjects(id);
       case 'viewProjectConfig': return viewProjectConfig(id);
       case 'depTasks': return go('#/tasks');
       case 'containerLogs': return containerLogs(el.dataset.pkg);

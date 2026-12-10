@@ -94,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/hosts/{id}/adopt/preview", s.adoptPreview)
 		r.Post("/hosts/{id}/adopt", s.adoptContainer)
 		r.Post("/hosts/{id}/adopt/project", s.adoptProject)
+		r.Post("/hosts/{id}/projects/sync", s.syncHostProjects)
 		r.Post("/hosts/{id}/reboot", s.hostReboot)
 		r.Post("/hosts/{id}/backup/run", s.hostBackupRun)
 		r.Post("/hosts/{id}/backup/list", s.hostBackupList)

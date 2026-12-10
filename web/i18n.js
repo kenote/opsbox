@@ -1048,6 +1048,9 @@
     '项目配置': 'Project config',
     'VPS 归档': 'VPS archive',
     '来源': 'Source',
+    '同步项目配置': 'Sync projects',
+    '同步失败：': 'Sync failed: ',
+    '项目配置 ·': 'Project config ·',
   });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
@@ -1061,6 +1064,9 @@
 
   // 带变量的动态文案：正则匹配后整句替换（$1 保留原值）。
   const PATTERNS = [
+    [/^同步完成：新增 (\d+)、更新 (\d+)（共 (\d+) 个项目）$/, (all, a, b, c) => `Synced: ${a} added, ${b} updated (${c} projects)`],
+    [/^同步失败：(.+)$/, 'Sync failed: $1'],
+    [/^项目配置 · (.+)$/, (all, n) => `Project config · ${n}`],
     [/^版本 (\S+) · 数据目录与密钥文件在本机，所有操作走 SSH 直连，VPS 不安装任何 agent。$/,
       'Version $1 · data directory and keys stay on this machine; every operation goes over SSH, and no agent runs on the VPS.'],
     [/^端口 (\d+)$/, (all, p) => `Port ${p}`],

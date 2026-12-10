@@ -1317,7 +1317,7 @@ async function adoptDialog() {
         <button class="btn" id="adoptScan">扫描</button>
         <span class="small muted" id="adoptScanInfo"></span>
       </div>
-      <p class="small muted" style="margin:10px 0 0">扫描主机上已在运行的容器，选择后接管为 OpsBox 应用（会重建容器，约数秒中断）；systemd 服务仅展示，暂不接管。</p>
+      <p class="small muted" style="margin:10px 0 0">读取 /opt/opsbox/apps/project.json，选择项目纳入管理（不重建容器、不扫描容器）。</p>
       <div id="adoptResult" style="margin-top:4px"></div>`,
     footer: '<button class="btn" data-close>关闭</button>',
   });
@@ -1331,30 +1331,14 @@ async function adoptDialog() {
     try {
       const r = await api(`/hosts/${hostId}/adopt/scan?passphrase=` + encodeURIComponent(pp));
       $('#adoptScanInfo').textContent = '';
-      const gw = r.gateway || {};
-      const gwText = gw.type === 'none' ? '未检测到 Caddy 网关' : `网关：${gw.type}${gw.version ? ' ' + gw.version : ''}`;
-      const rows = (r.containers || []).map((c) => `<tr>
-          <td><input type="radio" name="adoptC" value="${esc(c.name)}" ${c.managed || c.caddy || c.name === 'opsbox-caddy' ? 'disabled' : ''}></td>
-          <td>${esc(c.name)}${c.managed ? ' <span class="badge">已托管</span>' : ''}${c.caddy ? ' <span class="badge">Caddy</span>' : ''}</td>
-          <td class="small">${esc(c.image)}</td>
-          <td class="small">${esc(c.state)}</td>
-          <td class="small muted">${esc(c.ports || '—')}</td>
-        </tr>`).join('');
+      const list = r.projects || [];
       $('#adoptResult').innerHTML = `
-        <div class="small muted" style="margin:8px 0">${r.docker ? 'Docker ' + esc(r.dockerVersion) : '未检测到 Docker'} · ${gwText}${(r.units || []).length ? ' · systemd 运行中 ' + r.units.length + ' 个' : ''}</div>
-        <div class="table-wrap"><table class="table"><thead><tr><th style="width:36px"></th><th>容器</th><th>镜像</th><th>状态</th><th>端口</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="small muted">没有可接管的容器</td></tr>'}</tbody></table></div>
-        ${(r.projects || []).length ? `<div class="small muted" style="margin:16px 0 6px">compose 项目（不重建容器，仅纳入管理）</div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>状态</th><th>配置</th><th style="width:90px"></th></tr></thead><tbody>
-        ${r.projects.map((p) => `<tr><td>${esc(p.name)}</td><td class="small">${esc(p.status)}</td><td class="small muted">${esc(p.configFile)}</td>
-          <td><button class="btn sm" data-act="adoptProjectPick" data-project="${esc(p.name)}" data-config="${esc(p.configFile)}">接管项目</button></td></tr>`).join('')}
-        </tbody></table></div>` : ''}
+        <div class="small muted" style="margin:8px 0">读取 /opt/opsbox/apps/project.json · 共 ${list.length} 个项目</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>状态</th><th>配置</th><th style="width:110px"></th></tr></thead><tbody>
+        ${list.map((p) => `<tr><td>${esc(p.name)}</td><td class="small">${esc(p.status)}</td><td class="small muted">${esc(p.configFile)}</td>
+          <td><button class="btn sm" data-act="adoptProjectPick" data-project="${esc(p.name)}" data-config="${esc(p.configFile)}" ${p.status === '已纳入管理' ? 'disabled' : ''}>纳入管理</button></td></tr>`).join('') || '<tr><td colspan="4" class="small muted">project.json 里还没有项目</td></tr>'}
+        </tbody></table></div>
         <div id="adoptForm" style="display:none;margin-top:14px"></div>`;
-      m.querySelectorAll('input[name="adoptC"]').forEach((el) => {
-        el.onchange = () => {
-          picked = (r.containers || []).find((c) => c.name === el.value);
-          showAdoptForm();
-        };
-      });
     } catch (e) {
       $('#adoptScanInfo').textContent = '';
       toast('扫描失败：' + e.message, 'bad');

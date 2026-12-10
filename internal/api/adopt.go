@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -76,66 +75,28 @@ func (s *Server) adoptScan(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.Close()
 
+	reg, err := loadProjectRegistry(c)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	existing := map[string]bool{}
+	if deps, derr := s.Store.ListDeployments(r.Context(), hostID); derr == nil {
+		for _, d := range deps {
+			if strings.HasPrefix(d.Pkg, "project:") {
+				existing[strings.TrimPrefix(d.Pkg, "project:")] = true
+			}
+		}
+	}
 	out := adoptScanResult{Containers: []adoptContainer{}, Projects: []adoptProject{}, Units: []string{}}
-	ver := strings.TrimSpace(sshx.RunSoft(c, `docker version --format '{{.Server.Version}}' 2>/dev/null`))
-	if ver != "" {
-		out.Docker = true
-		out.DockerVer = ver
-		if lsJSON := strings.TrimSpace(sshx.RunSoft(c, `docker compose ls --format json 2>/dev/null`)); strings.HasPrefix(lsJSON, "[") {
-			var arr []struct {
-				Name        string `json:"Name"`
-				Status      string `json:"Status"`
-				ConfigFiles string `json:"ConfigFiles"`
-			}
-			if json.Unmarshal([]byte(lsJSON), &arr) == nil {
-				for _, p := range arr {
-					cf := strings.TrimSpace(strings.Split(p.ConfigFiles, ",")[0])
-					if cf == "" {
-						continue
-					}
-					if strings.HasPrefix(filepath.Dir(cf), "/opt/opsbox/apps/") {
-						continue
-					}
-					out.Projects = append(out.Projects, adoptProject{
-						Name: p.Name, Status: p.Status, ConfigFile: cf, WorkingDir: filepath.Dir(cf),
-					})
-				}
-			}
+	for name, e := range reg.Projects {
+		status := "已登记"
+		if existing[name] {
+			status = "已纳入管理"
 		}
-		ps := sshx.RunSoft(c, `docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "opsbox.managed"}}' 2>/dev/null`)
-		for _, line := range strings.Split(ps, "\n") {
-			f := strings.Split(line, "\t")
-			if len(f) < 4 || strings.TrimSpace(f[0]) == "" {
-				continue
-			}
-			ac := adoptContainer{
-				Name:    strings.TrimSpace(f[0]),
-				Image:   strings.TrimSpace(f[1]),
-				State:   strings.TrimSpace(f[2]),
-				Ports:   strings.TrimSpace(f[3]),
-				Managed: len(f) > 5 && strings.TrimSpace(f[5]) == "true",
-			}
-			if len(f) > 4 {
-				ac.Project = strings.TrimSpace(f[4])
-			}
-			ac.Caddy = strings.Contains(strings.ToLower(ac.Image), "caddy") || strings.HasPrefix(ac.Name, "caddy")
-			out.Containers = append(out.Containers, ac)
-		}
-	}
-	units := sshx.RunSoft(c, `systemctl list-units --type=service --state=running --no-legend --plain 2>/dev/null | awk '{print $1}'`)
-	for _, u := range strings.Split(units, "\n") {
-		u = strings.TrimSpace(u)
-		if u == "" || systemUnits[u] || strings.HasPrefix(u, "systemd-") || strings.HasSuffix(u, "@.service") {
-			continue
-		}
-		out.Units = append(out.Units, u)
-	}
-	out.Gateway = gateway.Detect(c)
-	managedNames := s.managedContainerNames(r.Context(), hostID)
-	for i := range out.Containers {
-		if managedNames[out.Containers[i].Name] {
-			out.Containers[i].Managed = true
-		}
+		out.Projects = append(out.Projects, adoptProject{
+			Name: name, Status: status, ConfigFile: e.ConfigFile, WorkingDir: e.SourceDir,
+		})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -547,32 +508,20 @@ func (s *Server) adoptProject(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.Close()
 
-	lsJSON := strings.TrimSpace(sshx.RunSoft(c, `docker compose ls --format json 2>/dev/null`))
-	var cfg string
-	var arr []struct {
-		Name        string `json:"Name"`
-		ConfigFiles string `json:"ConfigFiles"`
-	}
-	if json.Unmarshal([]byte(lsJSON), &arr) == nil {
-		for _, p := range arr {
-			if p.Name == req.Project {
-				cfg = strings.TrimSpace(strings.Split(p.ConfigFiles, ",")[0])
-				break
-			}
-		}
-	}
-	if cfg == "" {
-		writeErr(w, http.StatusNotFound, "项目不存在，请重新扫描")
+	reg, rerr := loadProjectRegistry(c)
+	if rerr != nil {
+		writeErr(w, http.StatusBadGateway, rerr.Error())
 		return
 	}
-	dir := filepath.Dir(cfg)
-	warn := ""
-	entry, aerr := upsertProjectEntry(c, req.Project, cfg)
-	m := projectMetaFromEntry(entry)
-	if aerr != nil {
-		warn = "项目配置写入 " + projectRegistryPath + " 失败（不影响接管）：" + aerr.Error()
-		m = projectMeta{Project: req.Project, ConfigFile: cfg, SourceDir: dir, ArchiveDir: projectRegistryPath}
+	entry, ok := reg.Projects[req.Project]
+	if !ok {
+		writeErr(w, http.StatusNotFound, "project.json 里没有该项目，请先同步配置")
+		return
 	}
+	warn := ""
+	dir := entry.SourceDir
+	m := projectMetaFromEntry(entry)
+	m.ArchiveDir = projectRegistryPath
 	dep := &store.Deployment{
 		HostID: hostID, Pkg: "project:" + req.Project, PkgTitle: name,
 		Version: "", Domain: "", Port: 0, Dir: dir,

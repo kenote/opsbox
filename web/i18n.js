@@ -1049,6 +1049,9 @@
     'VPS 归档': 'VPS archive',
     '来源': 'Source',
     '同步项目配置': 'Sync projects',
+    '纳入管理': 'Manage',
+    '已纳入管理': 'Managed',
+    'project.json 里还没有项目': 'No projects in project.json yet',
     '同步失败：': 'Sync failed: ',
     '项目配置 ·': 'Project config ·',
   });
@@ -1064,6 +1067,7 @@
 
   // 带变量的动态文案：正则匹配后整句替换（$1 保留原值）。
   const PATTERNS = [
+    [/^读取 \/opt\/opsbox\/apps\/project\.json · 共 (\d+) 个项目$/, (all, n) => `Reading /opt/opsbox/apps/project.json · ${n} projects`],
     [/^同步完成：新增 (\d+)、更新 (\d+)（共 (\d+) 个项目）$/, (all, a, b, c) => `Synced: ${a} added, ${b} updated (${c} projects)`],
     [/^同步失败：(.+)$/, 'Sync failed: $1'],
     [/^项目配置 · (.+)$/, (all, n) => `Project config · ${n}`],

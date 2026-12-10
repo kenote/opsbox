@@ -26,6 +26,7 @@ const projectRegistryPath = "/opt/opsbox/apps/project.json"
 // projectEntry 是 project.json 里的一个项目。
 type projectEntry struct {
 	Project    string `json:"project"`
+	Port       int    `json:"port,omitempty"`
 	ConfigFile string `json:"configFile"`
 	SourceDir  string `json:"sourceDir"`
 	Compose    string `json:"compose"`
@@ -42,6 +43,7 @@ type projectRegistry struct {
 // projectMeta 是 deployment.meta 里保存的同步信息（ArchiveDir 固定指向 project.json）。
 type projectMeta struct {
 	Project    string `json:"project"`
+	Port       int    `json:"port,omitempty"`
 	ConfigFile string `json:"configFile"`
 	SourceDir  string `json:"sourceDir"`
 	ArchiveDir string `json:"archiveDir"`
@@ -116,7 +118,7 @@ func upsertProjectEntry(c *ssh.Client, project, configFile string) (projectEntry
 	}
 	sum := sha256.Sum256([]byte(out))
 	e := projectEntry{
-		Project: project, ConfigFile: configFile, SourceDir: path.Dir(configFile),
+		Project: project, Port: composePort(out), ConfigFile: configFile, SourceDir: path.Dir(configFile),
 		Compose: out, SHA256: hex.EncodeToString(sum[:]), SyncedAt: time.Now().Unix(),
 	}
 	reg, err := loadProjectRegistry(c)
@@ -255,6 +257,13 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			title = name
 		}
 		// 项目名与内置应用包同名时，标题以应用包名为准，并回写 project.json。
+		if e.Port == 0 {
+			if cp := composePort(e.Compose); cp > 0 {
+				e.Port = cp
+				reg.Projects[name] = e
+				changed = true
+			}
+		}
 		if p, perr := packages.Get(name); perr == nil && p != nil {
 			if title != p.Title {
 				title = p.Title

@@ -1040,6 +1040,15 @@
     '域名需已解析到这台主机（A/AAAA 记录），保存后 Caddy 会自动申请 HTTPS 证书。': 'The domain must already point to this host (A/AAAA). Caddy will request an HTTPS certificate after saving.',
     '如 app.example.com': 'e.g. app.example.com',
   });
+  Object.assign(EN, {
+    '同步配置': 'Sync config',
+    '查看配置': 'View config',
+    '配置已同步到本地': 'Config synced locally',
+    '还没有同步过配置': 'No config has been synced yet',
+    '项目配置': 'Project config',
+    'VPS 归档': 'VPS archive',
+    '来源': 'Source',
+  });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
     '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',

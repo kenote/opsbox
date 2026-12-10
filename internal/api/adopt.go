@@ -566,18 +566,27 @@ func (s *Server) adoptProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := filepath.Dir(cfg)
-	meta, _ := json.Marshal(map[string]string{"project": req.Project, "configFile": cfg})
+	warn := ""
+	m, aerr := ensureProjectArchive(c, req.Project, cfg)
+	if aerr != nil {
+		warn = "配置归档失败（不影响接管）：" + aerr.Error()
+		m = projectMeta{Project: req.Project, ConfigFile: cfg, SourceDir: dir}
+	}
 	dep := &store.Deployment{
 		HostID: hostID, Pkg: "project:" + req.Project, PkgTitle: name,
 		Version: "", Domain: "", Port: 0, Dir: dir,
-		Status: "running", Kind: "project", Meta: string(meta),
+		Status: "running", Kind: "project", Meta: encodeProjectMeta(m),
 	}
 	if err := s.Store.CreateDeployment(r.Context(), dep); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	s.log(r.Context(), "deploy.adopt.project", "deployment", dep.ID, "接管 compose 项目 "+req.Project, "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"deployment": dep})
+	resp := map[string]any{"deployment": dep}
+	if warn != "" {
+		resp["warning"] = warn
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) adoptContainer(w http.ResponseWriter, r *http.Request) {

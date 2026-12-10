@@ -204,6 +204,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/deployments/{id}/upgrade", s.upgradeDeployment)
 		r.Post("/deployments/{id}/rollback", s.rollbackDeployment)
 		r.Patch("/deployments/{id}", s.updateDeployment)
+		r.Get("/deployments/{id}/config", s.deploymentConfig)
+		r.Post("/deployments/{id}/config/sync", s.syncProjectConfig)
 		r.Post("/deployments/{id}/pair", s.deploymentPair)
 		r.Post("/deployments/{id}/tunnel", s.openTunnel)
 		r.Post("/deployments/{id}/tunnel/close", s.closeTunnel)

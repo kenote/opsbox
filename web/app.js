@@ -1663,6 +1663,7 @@ async function viewAppDetail(id) {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
         ${(adopted || project) && d.port > 0 ? `<button class="btn ghost" data-act="bindDomain" data-id="${d.id}">${d.domain ? '更换域名' : '绑定域名'}</button>` : ''}
+        ${project ? `<button class="btn ghost" data-act="syncProjectConfig" data-id="${d.id}">同步配置</button><button class="btn ghost" data-act="viewProjectConfig" data-id="${d.id}">查看配置</button>` : ''}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
         ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
@@ -4169,6 +4170,34 @@ async function bindDeploymentDomain(depId) {
   } catch (e) { toast('绑定失败：' + e.message, 'err'); }
 }
 
+
+async function syncProjectConfig(id) {
+  let pp = '';
+  try {
+    const data = await api('/deployments/' + id);
+    const host = data.deployment ? await api('/hosts/' + data.deployment.hostId).catch(() => null) : null;
+    if (needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
+  } catch (e) { return toast(e.message, 'err'); }
+  try {
+    const r = await api('/deployments/' + id + '/config/sync', { method: 'POST', body: JSON.stringify({ passphrase: pp }) });
+    const dir = r.meta && r.meta.archiveDir ? '：' + r.meta.archiveDir : '';
+    toast('配置已同步到本地' + dir);
+    viewAppDetail(id);
+  } catch (e) { toast('同步失败：' + e.message, 'err'); }
+}
+
+async function viewProjectConfig(id) {
+  try {
+    const m = await api('/deployments/' + id + '/config');
+    if (!m.compose) return toast('还没有同步过配置', 'err');
+    openModal({
+      title: '项目配置 · ' + (m.project || ''),
+      body: `<div class="small muted" style="margin-bottom:8px">来源 ${esc(m.configFile || '')}<br>VPS 归档 ${esc(m.archiveDir || '')}</div><pre class="mono small" style="max-height:52vh;overflow:auto;background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:12px">${esc(m.compose)}</pre>`,
+      footer: '<button class="btn" data-close>关闭</button>',
+    });
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 async function openTunnelApp(depId) {
   const data = await api('/deployments/' + depId);
   const d = data.deployment;
@@ -4570,6 +4599,8 @@ document.addEventListener('click', async (e) => {
       case 'openTunnel': return openTunnelApp(id);
       case 'setDepPort': return setDeploymentPort(id);
       case 'bindDomain': return bindDeploymentDomain(id);
+      case 'syncProjectConfig': return syncProjectConfig(id);
+      case 'viewProjectConfig': return viewProjectConfig(id);
       case 'depTasks': return go('#/tasks');
       case 'containerLogs': return containerLogs(el.dataset.pkg);
       case 'pairDep': return openPair(id);

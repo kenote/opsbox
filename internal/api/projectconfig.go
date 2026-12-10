@@ -285,6 +285,11 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 				changed = true
 			}
 		}
+		if cp := composePort(e.Compose); cp > 0 && cp != e.Port {
+			e.Port = cp
+			reg.Projects[name] = e
+			changed = true
+		}
 		if e.Domain == "" {
 			hp := composePublishedPort(e.Compose)
 			if hp == 0 {
@@ -311,7 +316,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		if d, ok := byPkg[pkg]; ok {
 			d.Meta = meta
 			d.PkgTitle = title
-			if d.Port == 0 && e.Port > 0 {
+			if e.Port > 0 && (d.Kind == "project" || d.Port == 0) {
 				d.Port = e.Port
 			}
 			if d.Version == "" && e.Version != "" {

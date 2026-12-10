@@ -1642,7 +1642,7 @@ async function viewAppDetail(id) {
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
     : (d.port > 0
       ? `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`
-      : `<button class="btn" data-act="setDepPort" data-id="${d.id}">设置访问端口</button>`);
+      : `<span class="btn-badge" title="${esc(pt('没有可用端口，设置访问端口后可打开'))}">${esc(pt('无访问端口'))}</span>`);
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(pt(d.pkgTitle))}</h1>
       <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)}${d.version ? ' · ' + (d.version === 'latest' ? 'latest' : 'v' + esc(d.version)) : ''} · ${host ? esc(host.alias) : '主机已删除'}</div></div>

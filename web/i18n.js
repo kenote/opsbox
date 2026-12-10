@@ -305,6 +305,8 @@
     '停止并移除': 'Stop and remove',
     '停止并移除接管容器': 'Stop and remove adopted container',
     '设置访问端口': 'Set access port',
+    '无访问端口': 'No access port',
+    '没有可用端口，设置访问端口后可打开': 'No port available; set an access port to open the app',
     '该应用还没有设置访问端口，请先在应用详情里设置': 'No access port configured yet. Set one in the app detail page.',
     '端口需在 1–65535 之间': 'Port must be between 1 and 65535',
     '会停止并删除接管的容器（数据卷保留），同时删除本地记录。': 'Stops and removes the adopted container (volumes are kept) and deletes the local record.',

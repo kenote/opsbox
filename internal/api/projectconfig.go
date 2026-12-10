@@ -264,6 +264,17 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		}
+		// 同名内置应用（如 openbot/shiqu）已由 OpsBox 部署：直接补配置，不再创建 project: 记录。
+		if d, ok := byPkg[name]; ok {
+			d.Meta = meta
+			if d.Dir == "" {
+				d.Dir = e.SourceDir
+			}
+			if err := s.Store.UpdateDeployment(r.Context(), &d); err == nil {
+				updated++
+			}
+			continue
+		}
 		dep := &store.Deployment{
 			HostID: hostID, Pkg: pkg, PkgTitle: title, Dir: e.SourceDir,
 			Status: "running", Kind: "project", Meta: meta,

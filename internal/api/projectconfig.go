@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kenote/opsbox/internal/packages"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
 )
@@ -246,11 +247,21 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		byPkg[d.Pkg] = d
 	}
 	added, updated := 0, 0
+	changed := false
 	for name, e := range reg.Projects {
 		pkg := "project:" + name
 		title := strings.TrimSpace(e.Project)
 		if title == "" {
 			title = name
+		}
+		// 项目名与内置应用包同名时，标题以应用包名为准，并回写 project.json。
+		if p, perr := packages.Get(name); perr == nil && p != nil {
+			if title != p.Title {
+				title = p.Title
+				e.Project = p.Title
+				reg.Projects[name] = e
+				changed = true
+			}
 		}
 		meta := encodeProjectMeta(projectMetaFromEntry(e))
 		if d, ok := byPkg[pkg]; ok {
@@ -282,6 +293,9 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.CreateDeployment(r.Context(), dep); err == nil {
 			added++
 		}
+	}
+	if changed {
+		_ = saveProjectRegistry(client, reg)
 	}
 	s.log(r.Context(), "deploy.project.config.scan", "host", hostID, fmt.Sprintf("同步 project.json：新增 %d、更新 %d", added, updated), "ok", 0)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added, "updated": updated, "projects": len(reg.Projects)})

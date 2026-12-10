@@ -25,14 +25,6 @@ params:
   - {key: app_secret, label: 应用密钥, secret: true, generate: true, hidden: true}
   - {key: cookie_secret, label: Cookie 密钥, secret: true, generate: true, hidden: true}
   - {key: internal_token, label: 内部令牌, secret: true, generate: true, hidden: true}
-  - key: registry_username
-    label: 镜像仓库用户名
-    default: kenote
-    help: 拉取私有镜像 ghcr.io/kenote/shiqu-* 时使用；镜像公开时可留空
-  - key: registry_token
-    label: 镜像仓库 Token
-    secret: true
-    help: GitHub PAT（勾选 read:packages）；加密保存在部署记录里，部署时在 VPS 上执行 docker login
 health:
   type: http
   path: /healthz

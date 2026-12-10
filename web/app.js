@@ -1437,7 +1437,7 @@ async function viewApps() {
       <td class="small">${esc(host ? host.alias : '—')}</td>
       <td class="small mono">${esc(d.domain || '')}</td>
       <td class="small muted">${ago(d.createdAt)}</td>
-      <td class="td-actions"><button class="btn sm ghost danger" data-act="delDep" data-id="${d.id}">清除</button></td>
+      <td class="td-actions"><button class="btn sm ghost ${d.kind === 'project' ? '' : 'danger'}" data-act="delDep" data-id="${d.id}">${d.kind === 'project' ? '移除记录' : d.kind === 'adopted' ? '停止并移除' : '卸载'}</button></td>
     </tr>`;
   }).join('');
   $('#view').innerHTML = `
@@ -1446,7 +1446,7 @@ async function viewApps() {
     ${noHostsHint('部署应用')}
     <div class="pkg-grid">${cards}</div>
     <div class="card" style="margin-top:22px">
-      <div class="card-head"><h3>已部署</h3><span class="hint">${deps.length} 个</span>${deps.length ? '<button class="btn ghost sm" data-act="clearDeps" style="margin-left:auto">清除全部记录</button>' : ''}</div>
+      <div class="card-head"><h3>已部署</h3><span class="hint">${deps.length} 个</span>${deps.length ? '<button class="btn ghost sm" data-act="clearDeps" style="margin-left:auto" title="只删除本地记录，不会停止或删除服务器上的容器">清除全部记录</button>' : ''}</div>
       ${deps.length ? `<table><thead><tr><th>应用</th><th>状态</th><th>主机</th><th>域名</th><th>部署时间</th><th class="th-actions">操作</th></tr></thead><tbody>${depRows}</tbody></table>`
         : '<div class="empty">还没有部署记录</div>'}
     </div>`;

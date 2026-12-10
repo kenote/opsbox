@@ -100,7 +100,6 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `joplin` | Self-hosted Joplin sync server (PostgreSQL); point the Joplin apps at its URL |
 | `wireguard` | WireGuard + wg-easy web UI; no domain needed, open it over an SSH tunnel |
 | `hermes-agent` | Nous Research Hermes Agent; defaults to DeepSeek, can be switched to OpenRouter |
-| `openmausbot` | Multi-bot workspace with a bundled Caddy sidecar |
 | `shiqu` | Shiqu personal cloud drive: api + downloader + PostgreSQL |
 | `ftp` | Lightweight vsftpd with a web-managed user list |
 | `openbot` | Nightly Labs OpenBot AI agent server (Electron); no web UI — log in with `docker exec -it opsbox-openbot openbot login` |

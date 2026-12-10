@@ -97,7 +97,6 @@ make build     # 产出 bin/opsbox 与 bin/opsboxctl
 | `gitea` | 轻量 Git 托管；域名走 HTTPS，不填域名走 IP:端口 |
 | `wireguard` | WireGuard + wg-easy Web 管理；无需域名，走 SSH 隧道打开 |
 | `hermes-agent` | Nous Research Hermes Agent；默认接 DeepSeek，可改 OpenRouter |
-| `openmausbot` | OpenMausBot 多 Bot 工作台，自带 Caddy 边车转发 |
 | `shiqu` | 石渠个人云盘：api + downloader + PostgreSQL |
 
 ## 目录结构

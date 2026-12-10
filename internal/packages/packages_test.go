@@ -171,31 +171,6 @@ func TestGiteaIPPortRender(t *testing.T) {
 	}
 }
 
-func TestOpenMausBotRender(t *testing.T) {
-	pkg, err := Get("openmausbot")
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := pkg.Render(RenderCtx{Domain: "", Host: "203.0.113.9", Port: 8080})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"0.0.0.0:8080:8080", "http://203.0.113.9:8080", "network_mode"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("缺少 %q:\n%s", want, out)
-		}
-	}
-	out, err = pkg.Render(RenderCtx{Domain: "bot.example.com", Host: "203.0.113.9", Port: 8080})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"127.0.0.1:8080:8080", "https://bot.example.com"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("域名模式缺少 %q:\n%s", want, out)
-		}
-	}
-}
-
 func TestShiquRender(t *testing.T) {
 	pkg, err := Get("shiqu")
 	if err != nil {
@@ -307,7 +282,6 @@ func TestDataDirVolumeBind(t *testing.T) {
 		{"wireguard", "/etc/wireguard"},
 		{"gitea", "/data"},
 		{"ftp", "/ftp"},
-		{"openmausbot", "/data"},
 	}
 	for _, c := range cases {
 		p, err := Get(c.pkg)
@@ -347,7 +321,7 @@ func TestDataDirVolumeBind(t *testing.T) {
 }
 
 func TestDataOwnerManifests(t *testing.T) {
-	for pkg, want := range map[string]string{"openmausbot": "1001:1001", "gitea": "1000:1000"} {
+	for pkg, want := range map[string]string{"gitea": "1000:1000"} {
 		p, err := Get(pkg)
 		if err != nil {
 			t.Fatalf("%s: %v", pkg, err)

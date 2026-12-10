@@ -43,3 +43,28 @@ func composePort(compose string) int {
 	}
 	return 0
 }
+
+// composeVersion 从 compose 的镜像里取版本（tag），如 ghcr.io/x/y:v1.2.3 → v1.2.3。
+func composeVersion(compose string) string {
+	var doc struct {
+		Services map[string]struct {
+			Image string `yaml:"image"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(compose), &doc); err != nil {
+		return ""
+	}
+	for _, svc := range doc.Services {
+		img := strings.TrimSpace(svc.Image)
+		if img == "" {
+			continue
+		}
+		if i := strings.Index(img, "@"); i >= 0 {
+			img = img[:i]
+		}
+		if i := strings.LastIndex(img, ":"); i >= 0 && i > strings.LastIndex(img, "/") {
+			return img[i+1:]
+		}
+	}
+	return ""
+}

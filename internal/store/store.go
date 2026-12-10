@@ -633,8 +633,8 @@ func (s *Store) UpdateDeploymentDomain(ctx context.Context, id, domain string) e
 
 func (s *Store) UpdateDeployment(ctx context.Context, d *Deployment) error {
 	d.UpdatedAt = now()
-	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET pkg_title=?, status=?, domain=?, port=?, dir=?, last_error=?, params_enc=?, updated_at=? WHERE id=?`,
-		d.PkgTitle, d.Status, d.Domain, d.Port, d.Dir, d.LastError, d.ParamsEnc, d.UpdatedAt, d.ID)
+	_, err := s.db.ExecContext(ctx, `UPDATE deployment SET pkg_title=?, version=?, status=?, domain=?, port=?, dir=?, last_error=?, params_enc=?, updated_at=? WHERE id=?`,
+		d.PkgTitle, d.Version, d.Status, d.Domain, d.Port, d.Dir, d.LastError, d.ParamsEnc, d.UpdatedAt, d.ID)
 	return err
 }
 

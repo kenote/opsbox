@@ -1645,7 +1645,7 @@ async function viewAppDetail(id) {
       : `<button class="btn" data-act="setDepPort" data-id="${d.id}">设置访问端口</button>`);
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(pt(d.pkgTitle))}</h1>
-      <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)} v${esc(d.version)} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
+      <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)}${d.version ? ' · ' + (d.version === 'latest' ? 'latest' : 'v' + esc(d.version)) : ''} · ${host ? esc(host.alias) : '主机已删除'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}

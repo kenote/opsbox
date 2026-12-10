@@ -27,6 +27,7 @@ const projectRegistryPath = "/opt/opsbox/apps/project.json"
 type projectEntry struct {
 	Project    string `json:"project"`
 	Port       int    `json:"port,omitempty"`
+	Version    string `json:"version,omitempty"`
 	ConfigFile string `json:"configFile"`
 	SourceDir  string `json:"sourceDir"`
 	Compose    string `json:"compose"`
@@ -44,6 +45,7 @@ type projectRegistry struct {
 type projectMeta struct {
 	Project    string `json:"project"`
 	Port       int    `json:"port,omitempty"`
+	Version    string `json:"version,omitempty"`
 	ConfigFile string `json:"configFile"`
 	SourceDir  string `json:"sourceDir"`
 	ArchiveDir string `json:"archiveDir"`
@@ -118,7 +120,7 @@ func upsertProjectEntry(c *ssh.Client, project, configFile string) (projectEntry
 	}
 	sum := sha256.Sum256([]byte(out))
 	e := projectEntry{
-		Project: project, Port: composePort(out), ConfigFile: configFile, SourceDir: path.Dir(configFile),
+		Project: project, Port: composePort(out), Version: composeVersion(out), ConfigFile: configFile, SourceDir: path.Dir(configFile),
 		Compose: out, SHA256: hex.EncodeToString(sum[:]), SyncedAt: time.Now().Unix(),
 	}
 	reg, err := loadProjectRegistry(c)
@@ -264,6 +266,13 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 				changed = true
 			}
 		}
+		if e.Version == "" {
+			if cv := composeVersion(e.Compose); cv != "" {
+				e.Version = cv
+				reg.Projects[name] = e
+				changed = true
+			}
+		}
 		if p, perr := packages.Get(name); perr == nil && p != nil {
 			if title != p.Title {
 				title = p.Title
@@ -278,6 +287,9 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			d.PkgTitle = title
 			if d.Port == 0 && e.Port > 0 {
 				d.Port = e.Port
+			}
+			if d.Version == "" && e.Version != "" {
+				d.Version = e.Version
 			}
 			if d.Dir == "" {
 				d.Dir = e.SourceDir
@@ -299,7 +311,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		dep := &store.Deployment{
-			HostID: hostID, Pkg: pkg, PkgTitle: title, Port: e.Port, Dir: e.SourceDir,
+			HostID: hostID, Pkg: pkg, PkgTitle: title, Port: e.Port, Version: e.Version, Dir: e.SourceDir,
 			Status: "running", Kind: "project", Meta: meta,
 		}
 		if err := s.Store.CreateDeployment(r.Context(), dep); err == nil {

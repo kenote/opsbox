@@ -4225,7 +4225,8 @@ async function openTunnelApp(depId) {
   toast('正在建立 SSH 隧道…');
   const res = await api('/deployments/' + depId + '/tunnel', { method: 'POST', body: JSON.stringify({ passphrase: pp }) });
   window.open(res.url, '_blank');
-  toast('隧道已建立：' + res.url);
+  const mins = Math.max(1, Math.round((res.idleSeconds || 1800) / 60));
+  toast('隧道已建立：' + res.url + '（空闲 ' + mins + ' 分钟自动关闭）');
 }
 
 async function restartDeployment(id) {

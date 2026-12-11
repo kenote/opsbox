@@ -28,6 +28,7 @@ import (
 var version = "0.6.1"
 
 func main() {
+	tunnelIdle := flag.Duration("tunnel-idle", 30*time.Minute, "SSH tunnel idle timeout")
 	addr := flag.String("addr", "127.0.0.1:0", "监听地址，默认随机端口")
 	dataDir := flag.String("data", "", "数据目录，默认 ~/.opsbox")
 	noOpen := flag.Bool("no-open", false, "启动后不自动打开浏览器")
@@ -54,7 +55,7 @@ func main() {
 	token, tokenPath := loadOrCreateToken(*dataDir)
 	packagesDir := filepath.Join(*dataDir, "packages")
 	packages.SetCustomDir(packagesDir)
-	srv := &api.Server{Store: st, Deploy: dep, Token: token, TokenPath: tokenPath, PackagesDir: packagesDir, Version: version, WebFS: web.FS}
+	srv := &api.Server{Store: st, Deploy: dep, Token: token, TokenPath: tokenPath, TunnelIdle: *tunnelIdle, PackagesDir: packagesDir, Version: version, WebFS: web.FS}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatalf("监听 %s 失败: %v", *addr, err)

@@ -5,6 +5,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/kenote/opsbox/internal/sshx"
@@ -17,11 +19,53 @@ type sshTunnel struct {
 	ln     net.Listener
 	client *ssh.Client
 	port   int
+	idle   time.Duration
+
+	mu     sync.Mutex
+	last   time.Time
+	closed bool
+}
+
+func (t *sshTunnel) touch() {
+	t.mu.Lock()
+	t.last = time.Now()
+	t.mu.Unlock()
 }
 
 func (t *sshTunnel) close() {
+	t.mu.Lock()
+	if t.closed {
+		t.mu.Unlock()
+		return
+	}
+	t.closed = true
+	t.mu.Unlock()
 	_ = t.ln.Close()
 	_ = t.client.Close()
+}
+
+// watch 在空闲超过 idle 后自动关闭隧道；每 30 秒检查一次，有任何连接活动都会续期。
+func (t *sshTunnel) watch(onIdle func()) {
+	if t.idle <= 0 {
+		return
+	}
+	tk := time.NewTicker(30 * time.Second)
+	defer tk.Stop()
+	for range tk.C {
+		t.mu.Lock()
+		idleFor, closed := time.Since(t.last), t.closed
+		t.mu.Unlock()
+		if closed {
+			return
+		}
+		if idleFor > t.idle {
+			t.close()
+			if onIdle != nil {
+				onIdle()
+			}
+			return
+		}
+	}
 }
 
 func (t *sshTunnel) serve() {
@@ -30,8 +74,10 @@ func (t *sshTunnel) serve() {
 		if err != nil {
 			return
 		}
+		t.touch()
 		go func(c net.Conn) {
 			defer c.Close()
+			defer t.touch()
 			remote, err := t.client.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", t.port))
 			if err != nil {
 				return
@@ -94,16 +140,28 @@ func (s *Server) openTunnel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "本地端口分配失败："+err.Error())
 		return
 	}
-	t := &sshTunnel{ln: ln, client: client, port: dep.Port}
+	idle := s.TunnelIdle
+	if idle <= 0 {
+		idle = 30 * time.Minute
+	}
+	t := &sshTunnel{ln: ln, client: client, port: dep.Port, idle: idle, last: time.Now()}
 	s.mu.Lock()
 	s.tunnels[id] = t
 	s.mu.Unlock()
 	go t.serve()
+	go t.watch(func() {
+		s.mu.Lock()
+		if s.tunnels[id] == t {
+			delete(s.tunnels, id)
+		}
+		s.mu.Unlock()
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"url":  "http://" + ln.Addr().String(),
 		"port": dep.Port,
-		"addr": ln.Addr().String(),
+		"addr":        ln.Addr().String(),
+		"idleSeconds": int(idle.Seconds()),
 	})
 }
 

@@ -36,6 +36,8 @@ type Server struct {
 	Version     string
 	WebFS       fs.FS
 
+	TunnelIdle time.Duration
+
 	mu      sync.RWMutex
 	tunnels map[string]*sshTunnel
 }

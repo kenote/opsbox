@@ -261,9 +261,34 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 	for _, d := range existing {
 		byPkg[d.Pkg] = d
 	}
-	sites := readSiteInfo(client, gateway.Detect(client).SiteDir)
+	gw := gateway.Detect(client)
+	sites := readSiteInfo(client, gw.SiteDir)
 	added, updated := 0, 0
 	changed := false
+	var warnings []string
+	// bindProjectDomain 把 project.json 里的 domain 落到 Caddy（并同步记录里的域名）。
+	bindProjectDomain := func(d *store.Deployment, e projectEntry) {
+		if strings.TrimSpace(e.Domain) == "" || e.Port <= 0 || d.Domain == e.Domain {
+			return
+		}
+		if !gw.Available() {
+			warnings = append(warnings, "主机上没有可用的 Caddy 网关，域名 "+e.Domain+" 未绑定")
+			return
+		}
+		hp := composePublishedPort(e.Compose)
+		if hp <= 0 {
+			hp = e.Port
+		}
+		old := d.Domain
+		if err := gateway.EnsureSite(client, gw, e.Domain, fmt.Sprintf("127.0.0.1:%d", hp)); err != nil {
+			warnings = append(warnings, "域名 "+e.Domain+" 绑定失败："+err.Error())
+			return
+		}
+		if old != "" && old != e.Domain {
+			_ = gateway.RemoveSite(client, gw, old)
+		}
+		d.Domain = e.Domain
+	}
 	for name, e := range reg.Projects {
 		pkg := "project:" + name
 		title := strings.TrimSpace(e.Project)
@@ -322,9 +347,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			if d.Version == "" && e.Version != "" {
 				d.Version = e.Version
 			}
-			if d.Domain == "" && e.Domain != "" {
-				d.Domain = e.Domain
-			}
+			bindProjectDomain(&d, e)
 			if d.Dir == "" {
 				d.Dir = e.SourceDir
 			}
@@ -339,6 +362,7 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 			if d.Dir == "" {
 				d.Dir = e.SourceDir
 			}
+			bindProjectDomain(&d, e)
 			if err := s.Store.UpdateDeployment(r.Context(), &d); err == nil {
 				updated++
 			}
@@ -346,9 +370,11 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		}
 		dep := &store.Deployment{
 			HostID: hostID, Pkg: pkg, PkgTitle: title, Port: e.Port, Version: e.Version, Dir: e.SourceDir,
-			Status: "running", Kind: "project", Meta: meta,
+			Status: "running", Kind: "project", Meta: meta, Domain: e.Domain,
 		}
 		if err := s.Store.CreateDeployment(r.Context(), dep); err == nil {
+			_ = s.Store.UpdateDeploymentDomain(r.Context(), dep.ID, e.Domain)
+			bindProjectDomain(dep, e)
 			added++
 		}
 	}
@@ -356,7 +382,11 @@ func (s *Server) syncHostProjects(w http.ResponseWriter, r *http.Request) {
 		_ = saveProjectRegistry(client, reg)
 	}
 	s.log(r.Context(), "deploy.project.config.scan", "host", hostID, fmt.Sprintf("同步 project.json：新增 %d、更新 %d", added, updated), "ok", 0)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added, "updated": updated, "projects": len(reg.Projects), "generated": generated})
+	resp := map[string]any{"ok": true, "added": added, "updated": updated, "projects": len(reg.Projects), "generated": generated}
+	if len(warnings) > 0 {
+		resp["warnings"] = warnings
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // discoverProjectRegistry 在没有 project.json 时，从 /opt/opsbox/apps/<name>/compose.yaml 生成注册表。

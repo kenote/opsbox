@@ -158,8 +158,8 @@ func (s *Server) openTunnel(w http.ResponseWriter, r *http.Request) {
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"url":  "http://" + ln.Addr().String(),
-		"port": dep.Port,
+		"url":         "http://" + ln.Addr().String(),
+		"port":        dep.Port,
 		"addr":        ln.Addr().String(),
 		"idleSeconds": int(idle.Seconds()),
 	})

@@ -397,7 +397,7 @@ func TestWebtopRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Container != "opsbox-webtop" || p.Port != 3000 || !p.NeedsDomain {
+	if p.Container != "opsbox-webtop" || p.Port != 3000 || p.NeedsDomain {
 		t.Fatalf("webtop 元数据错误: %+v", p)
 	}
 	params, err := p.ResolveParams(map[string]string{"username": "alice"})

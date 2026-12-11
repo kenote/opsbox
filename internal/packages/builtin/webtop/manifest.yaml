@@ -2,11 +2,11 @@ name: webtop
 title: Webtop 远程桌面
 version: "ubuntu-xfce"
 category: 工具
-description: 浏览器里的 XFCE 桌面，Caddy 自动 HTTPS；适合 4GB+ 内存 VPS，首次拉取镜像约 2GB。
+description: 浏览器里的 XFCE 桌面；填域名走 Caddy HTTPS，不填则用「打开应用（SSH 隧道）」访问。适合 4GB+ 内存 VPS，首次拉取镜像约 2GB。
 image: lscr.io/linuxserver/webtop:ubuntu-xfce
 container: opsbox-webtop
 port: 3000
-needs_domain: true
+needs_domain: false
 memory_mb: 2048
 params:
   - key: username

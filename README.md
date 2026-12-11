@@ -103,6 +103,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `shiqu` | Shiqu personal cloud drive: api + downloader + PostgreSQL |
 | `ftp` | Lightweight vsftpd with a web-managed user list |
 | `openbot` | Nightly Labs OpenBot AI agent server (Electron); no web UI — log in with `docker exec -it opsbox-openbot openbot login` |
+| `webtop` | LinuxServer Webtop (XFCE) browser desktop over HTTPS; ~2 GB image, recommended 4 GB+ RAM |
 
 ## Repository layout
 

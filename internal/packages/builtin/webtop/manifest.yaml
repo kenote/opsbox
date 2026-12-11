@@ -1,0 +1,30 @@
+name: webtop
+title: Webtop 远程桌面
+version: "ubuntu-xfce"
+category: 工具
+description: 浏览器里的 XFCE 桌面，Caddy 自动 HTTPS；适合 4GB+ 内存 VPS，首次拉取镜像约 2GB。
+image: lscr.io/linuxserver/webtop:ubuntu-xfce
+container: opsbox-webtop
+port: 3000
+needs_domain: true
+memory_mb: 2048
+params:
+  - key: username
+    label: 登录用户名
+    default: opsbox
+    required: true
+    help: 网页登录的 Basic Auth 用户名
+    pattern: ^[A-Za-z0-9._-]{2,32}$
+  - key: password
+    label: 登录密码
+    secret: true
+    required: true
+    generate: true
+    help: 网页登录密码，至少 8 位
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/desktop）把桌面数据放到指定目录
+    pattern: ^/.*
+health:
+  type: http
+  path: /

@@ -1,0 +1,21 @@
+services:
+  webtop:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    restart: unless-stopped
+    shm_size: "1g"
+    ports:
+      - "127.0.0.1:{{ .Port }}:3000"
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "Asia/Shanghai"
+      CUSTOM_USER: "{{ .P "username" }}"
+      PASSWORD: "{{ .P "password" }}"
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/config"{{ else }}webtop-config:/config{{ end }}
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  webtop-config:

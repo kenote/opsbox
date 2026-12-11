@@ -391,3 +391,46 @@ func TestOpenBotRender(t *testing.T) {
 		t.Errorf("data_dir 未生效:\n%s", out2)
 	}
 }
+
+func TestWebtopRender(t *testing.T) {
+	p, err := Get("webtop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Container != "opsbox-webtop" || p.Port != 3000 || !p.NeedsDomain {
+		t.Fatalf("webtop 元数据错误: %+v", p)
+	}
+	params, err := p.ResolveParams(map[string]string{"username": "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["password"] == "" {
+		t.Error("password 应自动生成")
+	}
+	out, err := p.Render(RenderCtx{Domain: "desk.example.com", Port: 3000, Host: "203.0.113.10", Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"image: lscr.io/linuxserver/webtop:ubuntu-xfce",
+		"container_name: opsbox-webtop",
+		`shm_size: "1g"`,
+		`"127.0.0.1:3000:3000"`,
+		`CUSTOM_USER: "alice"`,
+		`PASSWORD: "` + params["password"] + `"`,
+		"webtop-config:/config",
+		"opsbox.managed",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+	params["data_dir"] = "/mnt/data/desktop"
+	out, err = p.Render(RenderCtx{Domain: "desk.example.com", Port: 3000, Host: "203.0.113.10", Image: p.Image, Container: p.Container, Params: params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"/mnt/data/desktop:/config"`) {
+		t.Errorf("data_dir 未按 bind 渲染\n%s", out)
+	}
+}

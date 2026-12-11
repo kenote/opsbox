@@ -16,6 +16,7 @@ import (
 
 	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/packages"
+	"github.com/kenote/opsbox/internal/projectconf"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
 	"github.com/kenote/opsbox/internal/task"
@@ -158,6 +159,12 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	t.Logf("写入 %s/compose.yaml", dir)
 	if err := writeRemote(client, path.Join(dir, "compose.yaml"), compose, "600"); err != nil {
 		return err
+	}
+	if err := projectconf.Upsert(client, pkg.Name, projectconf.Entry{
+		Project: pkg.Title, Port: port, Version: pkg.Version, Domain: req.Domain,
+		ConfigFile: path.Join(dir, "compose.yaml"), Compose: compose,
+	}); err != nil {
+		t.Logf("写入 project.json 失败（可忽略）：%v", err)
 	}
 	if err := writePkgFiles(client, pkg, dir, t); err != nil {
 		return err
@@ -804,10 +811,20 @@ func (d *Deployer) upgradeRun(ctx context.Context, dep *store.Deployment, host *
 					t.Logf("恢复失败：%v", herr)
 				} else {
 					t.Log("已恢复升级前版本")
+					_ = projectconf.Upsert(client, pkg.Name, projectconf.Entry{
+						Project: pkg.Title, Port: dep.Port, Version: imageTag(curImage), Domain: dep.Domain,
+						ConfigFile: composePath, Compose: cur,
+					})
 				}
 			}
 		}
 		return err
+	}
+	if err := projectconf.Upsert(client, pkg.Name, projectconf.Entry{
+		Project: pkg.Title, Port: dep.Port, Version: imageTag(image), Domain: dep.Domain,
+		ConfigFile: composePath, Compose: compose,
+	}); err != nil {
+		t.Logf("更新 project.json 失败（可忽略）：%v", err)
 	}
 	if err := d.Store.SetDeploymentVersion(ctx, dep.ID, imageTag(image)); err != nil {
 		return err
@@ -878,11 +895,21 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 						t.Logf("恢复失败：%v", herr)
 					} else {
 						t.Log("已恢复回滚前版本")
+						_ = projectconf.Upsert(client, pkg.Name, projectconf.Entry{
+							Project: pkg.Title, Port: dep.Port, Version: imageTag(composeImage(cur)), Domain: dep.Domain,
+							ConfigFile: composePath, Compose: cur,
+						})
 					}
 				}
 			}
 		}
 		return err
+	}
+	if err := projectconf.Upsert(client, pkg.Name, projectconf.Entry{
+		Project: pkg.Title, Port: dep.Port, Version: ver.Version, Domain: dep.Domain,
+		ConfigFile: composePath, Compose: ver.Compose,
+	}); err != nil {
+		t.Logf("更新 project.json 失败（可忽略）：%v", err)
 	}
 	if err := d.Store.SetDeploymentVersion(ctx, dep.ID, ver.Version); err != nil {
 		return err

@@ -14,6 +14,7 @@ import (
 	"github.com/kenote/opsbox/internal/deploy"
 	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/packages"
+	"github.com/kenote/opsbox/internal/projectconf"
 	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
 )
@@ -318,6 +319,9 @@ func (s *Server) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 					dir := shellQuoteAdopt(dep.Dir)
 					sshx.RunSoft(c, fmt.Sprintf("cd %s && docker compose down --remove-orphans 2>&1", dir))
 					sshx.RunSoft(c, "rm -rf "+dir)
+					if dep.Pkg != "" && !strings.HasPrefix(dep.Pkg, "project:") {
+						_ = projectconf.Remove(c, dep.Pkg)
+					}
 				}
 			}
 		}

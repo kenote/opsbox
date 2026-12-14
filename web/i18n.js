@@ -889,6 +889,11 @@
 
   // ---- extra translations (i18n audit) ----
   Object.assign(EN, {
+  "中继信息": "Relay info",
+  "RustDesk 客户端连接信息": "RustDesk client connection info",
+  "已复制中继信息": "Relay info copied",
+  "复制全部": "Copy all",
+  "在 RustDesk 客户端「设置 → 网络 → ID/中继服务器」中填写；Key 为空说明密钥尚未生成，稍等几秒重试。": "Fill in RustDesk client under Settings → Network → ID/Relay server; an empty Key means it has not been generated yet, retry in a few seconds.",
   "RustDesk 中继": "RustDesk Relay",
   "远程桌面": "Remote Desktop",
   "自建 RustDesk ID/中继服务器（hbbs + hbbr），无需域名；客户端在「ID/中继服务器」里填服务器地址与公钥。": "Self-hosted RustDesk ID/relay server (hbbs + hbbr), no domain required; clients fill in the server address and public key under ID/Relay server.",

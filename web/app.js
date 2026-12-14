@@ -1671,6 +1671,7 @@ async function viewAppDetail(id) {
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
+        ${d.pkg === 'rustdesk' ? `<button class="btn" data-act="rsInfo" data-id="${d.id}">中继信息</button>` : ''}
         <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
@@ -4278,6 +4279,35 @@ async function upgradeDeployment(id) {
   };
 }
 
+async function rustDeskInfoDialog(id) {
+  let data, host = null;
+  try {
+    data = await api('/deployments/' + id);
+    host = data.deployment && data.deployment.hostId ? await api('/hosts/' + data.deployment.hostId).catch(() => null) : null;
+  } catch (e) { toast(e.message, 'bad'); return; }
+  let pp = '';
+  if (needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
+  let info;
+  try {
+    info = await api('/deployments/' + id + '/rustdesk/info', { method: 'POST', body: { passphrase: pp } });
+  } catch (e) { toast(e.message, 'bad'); return; }
+  const text = `ID 服务器: ${info.host}\n中继服务器: ${info.host}\nKey: ${info.key || ''}`;
+  const mask = openModal({
+    title: 'RustDesk 客户端连接信息',
+    body: `<p class="small muted" style="margin-top:0">在 RustDesk 客户端「设置 → 网络 → ID/中继服务器」中填写；Key 为空说明密钥尚未生成，稍等几秒重试。</p>
+      <div style="display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center">
+        <div class="small muted">ID 服务器</div><div class="mono">${esc(info.host)}</div>
+        <div class="small muted">中继服务器</div><div class="mono">${esc(info.host)}</div>
+        <div class="small muted">Key</div><div class="mono" style="word-break:break-all">${esc(info.key || '（尚未生成）')}</div>
+      </div>`,
+    footer: '<button class="btn" data-close>关闭</button><button class="btn pri" id="rsCopy">复制全部</button>',
+  });
+  mask.querySelector('#rsCopy').onclick = async () => {
+    await copyText(text);
+    toast('已复制中继信息');
+  };
+}
+
 async function deploymentVersions(id) {
   let list = [], d = null;
   try {
@@ -4570,6 +4600,7 @@ document.addEventListener('click', async (e) => {
       case 'bootstrap': return bootstrapHost(id);
       case 'installTools': return installTools(id);
       case 'upgradeDep': return upgradeDeployment(id);
+      case 'rsInfo': return rustDeskInfoDialog(id);
       case 'depVersions': return deploymentVersions(id);
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);

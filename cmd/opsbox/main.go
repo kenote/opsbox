@@ -21,6 +21,7 @@ import (
 	"github.com/kenote/opsbox/internal/api"
 	"github.com/kenote/opsbox/internal/deploy"
 	"github.com/kenote/opsbox/internal/packages"
+	"github.com/kenote/opsbox/internal/sshx"
 	"github.com/kenote/opsbox/internal/store"
 	"github.com/kenote/opsbox/web"
 )
@@ -29,10 +30,15 @@ var version = "0.7.2"
 
 func main() {
 	tunnelIdle := flag.Duration("tunnel-idle", 30*time.Minute, "SSH tunnel idle timeout")
+	debug := flag.Bool("debug", false, "调试模式：打印每个 API 请求与 SSH 命令（也可用 OPSBOX_DEBUG=1）")
 	addr := flag.String("addr", "127.0.0.1:0", "监听地址，默认随机端口")
 	dataDir := flag.String("data", "", "数据目录，默认 ~/.opsbox")
 	noOpen := flag.Bool("no-open", false, "启动后不自动打开浏览器")
 	flag.Parse()
+	if os.Getenv("OPSBOX_DEBUG") == "1" || os.Getenv("OPSBOX_DEBUG") == "true" {
+		*debug = true
+	}
+	sshx.Debug = *debug
 
 	if *dataDir == "" {
 		home, err := os.UserHomeDir()
@@ -55,7 +61,7 @@ func main() {
 	token, tokenPath := loadOrCreateToken(*dataDir)
 	packagesDir := filepath.Join(*dataDir, "packages")
 	packages.SetCustomDir(packagesDir)
-	srv := &api.Server{Store: st, Deploy: dep, Token: token, TokenPath: tokenPath, TunnelIdle: *tunnelIdle, PackagesDir: packagesDir, Version: version, WebFS: web.FS}
+	srv := &api.Server{Store: st, Deploy: dep, Debug: *debug, Token: token, TokenPath: tokenPath, TunnelIdle: *tunnelIdle, PackagesDir: packagesDir, Version: version, WebFS: web.FS}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatalf("监听 %s 失败: %v", *addr, err)

@@ -35,6 +35,7 @@ type Server struct {
 	PackagesDir string
 	Version     string
 	WebFS       fs.FS
+	Debug       bool
 
 	TunnelIdle time.Duration
 
@@ -248,9 +249,40 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	})
 }
 
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	n, err := w.ResponseWriter.Write(b)
+	w.bytes += n
+	return n, err
+}
+
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r)
+		if !s.Debug {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		status := sw.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		fmt.Fprintf(os.Stderr, "[api] %d %s %s %dB %s\n", status, r.Method, r.URL.RequestURI(), sw.bytes, time.Since(start).Round(time.Millisecond))
 	})
 }
 

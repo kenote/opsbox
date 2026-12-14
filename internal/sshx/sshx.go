@@ -231,14 +231,25 @@ func Test(t Target) *TestResult {
 	return res
 }
 
+// Debug 开启后把每条 SSH 命令与耗时写到 stderr。
+var Debug bool
+
 // Run 在已建立的连接上执行命令，返回合并后的输出。
 func Run(c *ssh.Client, cmd string) (string, error) {
+	start := time.Now()
 	sess, err := c.NewSession()
 	if err != nil {
 		return "", err
 	}
 	defer sess.Close()
 	out, err := sess.CombinedOutput(cmd)
+	if Debug {
+		cmdShow := cmd
+		if len(cmdShow) > 160 {
+			cmdShow = cmdShow[:160] + "…"
+		}
+		fmt.Fprintf(os.Stderr, "[ssh] %s err=%v out=%dB cmd=%s\n", time.Since(start).Round(time.Millisecond), err, len(out), strings.ReplaceAll(cmdShow, "\n", " "))
+	}
 	return strings.TrimSpace(string(out)), err
 }
 

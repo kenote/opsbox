@@ -1,0 +1,29 @@
+name: bitwarden
+title: Bitwarden 密码库
+version: "latest"
+category: 效率 / 密码
+description: 兼容 Bitwarden 客户端的自建密码库（Vaultwarden），单个容器即可运行；需绑定域名由 Caddy 提供 HTTPS，客户端服务器地址填 https://你的域名。
+image: vaultwarden/server:latest
+container: opsbox-bitwarden
+port: 80
+needs_domain: true
+memory_mb: 512
+client_url: https://bitwarden.com/download/
+params:
+  - key: signups_allowed
+    label: 允许新用户注册
+    default: "true"
+    required: true
+    help: 首次部署保持 true，注册完自己的账号后可改为 false 并重启以关闭注册
+    pattern: ^(true|false)$
+  - key: admin_token
+    label: 管理后台 Token（可选）
+    secret: true
+    help: 用于访问 /admin 管理页面；留空则禁用管理后台
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/bitwarden）把数据库与附件放到指定目录
+    pattern: ^/.*
+health:
+  type: http
+  path: /alive

@@ -472,3 +472,38 @@ func TestRustDeskRender(t *testing.T) {
 		t.Error("data_dir 为空时应使用命名卷 rustdesk-data")
 	}
 }
+
+func TestBitwardenRender(t *testing.T) {
+	p, err := Get("bitwarden")
+	if err != nil {
+		t.Fatalf("找不到 bitwarden 包: %v", err)
+	}
+	if p.Port != 80 || !p.NeedsDomain || p.Container != "opsbox-bitwarden" {
+		t.Fatalf("bitwarden 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Domain: "vault.example.com", Port: 18080, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"signups_allowed": "true", "admin_token": "tok123", "data_dir": "/mnt/data/bitwarden",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 bitwarden 失败: %v", err)
+	}
+	for _, want := range []string{
+		"image: 'vaultwarden/server:latest'",
+		"container_name: 'opsbox-bitwarden'",
+	"127.0.0.1:18080:80",
+		"DOMAIN: 'https://vault.example.com'",
+		"SIGNUPS_ALLOWED: 'true'",
+		"ADMIN_TOKEN: 'tok123'",
+		"/mnt/data/bitwarden:/data",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("bitwarden compose 缺少 %q\n%s", want, out)
+		}
+	}
+	out2, _ := p.Render(RenderCtx{Domain: "vault.example.com", Port: 18080, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"signups_allowed": "false", "admin_token": "",
+	}})
+	if !strings.Contains(out2, "bitwarden-data:/data") {
+		t.Error("data_dir 为空时应使用命名卷 bitwarden-data")
+	}
+}

@@ -1,0 +1,17 @@
+services:
+  bitwarden:
+    image: '{{ .Image }}'
+    container_name: '{{ .Container }}'
+    labels:
+      opsbox.managed: "true"
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:{{ .Port }}:80'
+    environment:
+      DOMAIN: 'https://{{ .Domain }}'
+      SIGNUPS_ALLOWED: '{{ .P "signups_allowed" }}'
+      ADMIN_TOKEN: '{{ .P "admin_token" }}'
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/data"{{ else }}"bitwarden-data:/data"{{ end }}
+volumes:
+  bitwarden-data:

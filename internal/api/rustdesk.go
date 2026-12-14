@@ -6,6 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/kenote/opsbox/internal/deploy"
 	"github.com/kenote/opsbox/internal/sshx"
 )
@@ -45,15 +47,7 @@ func (s *Server) rustDeskInfo(w http.ResponseWriter, r *http.Request) {
 	defer client.Close()
 
 	params := deploy.DecryptParams(s.Store, dep)
-	key := strings.TrimSpace(sshx.RunSoft(client, "docker exec 'opsbox-rustdesk-hbbs' cat /root/id_ed25519.pub 2>/dev/null"))
-	if key == "" {
-		if dd := strings.TrimSpace(params["data_dir"]); strings.HasPrefix(dd, "/") {
-			key = strings.TrimSpace(sshx.RunSoft(client, "cat "+shellQuoteSimple(dd+"/id_ed25519.pub")+" 2>/dev/null"))
-		}
-	}
-	if key == "" {
-		key = strings.TrimSpace(sshx.RunSoft(client, "cat /opt/opsbox/apps/rustdesk/data/id_ed25519.pub 2>/dev/null"))
-	}
+	key := readRustDeskKey(client, params)
 	relayHost := strings.TrimSpace(params["relay_host"])
 	if relayHost == "" {
 		relayHost = host.IP
@@ -68,6 +62,37 @@ func (s *Server) rustDeskInfo(w http.ResponseWriter, r *http.Request) {
 		"key":       key,
 		"ready":     key != "",
 	})
+}
+
+// readRustDeskKey 读取 RustDesk 公钥。容器镜像无 shell/工具，优先从宿主机挂载目录读，
+// 其次从容器日志里的 "Key: ..." 兜底。
+func readRustDeskKey(c *ssh.Client, params map[string]string) string {
+	var dirs []string
+	// 从 compose 容器挂载里找 /root 对应的宿主机目录或卷
+	mounts := sshx.RunSoft(c, "docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}} {{end}}' opsbox-rustdesk-hbbs")
+	for _, f := range strings.Fields(mounts) {
+		parts := strings.SplitN(f, "|", 2)
+		if len(parts) == 2 && parts[1] == "/root" {
+			dirs = append(dirs, parts[0])
+		}
+	}
+	if dd := strings.TrimSpace(params["data_dir"]); strings.HasPrefix(dd, "/") {
+		dirs = append(dirs, dd)
+	}
+	dirs = append(dirs, "/opt/opsbox/apps/rustdesk/data")
+	for _, d := range dirs {
+		for _, name := range []string{"/id_ed25519/id_ed25519.pub", "/id_ed25519.pub"} {
+			if k := strings.TrimSpace(sshx.RunSoft(c, "cat "+shellQuoteSimple(d+name)+" 2>/dev/null")); k != "" {
+				return k
+			}
+		}
+	}
+	// 最后从日志里取 "Key: xxx"
+	out := sshx.RunSoft(c, "docker logs opsbox-rustdesk-hbbs 2>&1 | grep -o 'Key: .*' | tail -1")
+	if i := strings.Index(out, "Key:"); i >= 0 {
+		return strings.TrimSpace(strings.TrimPrefix(out[i:], "Key:"))
+	}
+	return ""
 }
 
 func shellQuoteSimple(s string) string {

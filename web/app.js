@@ -1671,8 +1671,8 @@ async function viewAppDetail(id) {
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
-        ${adopted || project ? '' : `<button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
-        <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>`}
+        <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
+        <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
         <button class="btn ghost" data-act="delDep" data-id="${d.id}">移除记录</button>
       </div></div>
@@ -4252,17 +4252,22 @@ async function upgradeDeployment(id) {
     host = data.deployment && data.deployment.hostId ? await api('/hosts/' + data.deployment.hostId).catch(() => null) : null;
   } catch (e) { toast(e.message, 'bad'); return; }
   const d = data.deployment;
+  const projectKind = d.kind === 'project' || d.kind === 'adopted';
   const cur = (data.package && data.package.image) || '';
   const mask = openModal({
     title: '升级 ' + pt(d.pkgTitle),
-    body: `<p class="small muted" style="margin-top:0">替换容器镜像并重建容器。升级前会自动保存 compose 快照，健康检查失败会自动恢复旧版本。</p>
-      <label>目标镜像</label><input class="input" id="upImage" placeholder="${esc(cur || '例如 gitea/gitea:1.23.0')}" autocomplete="off">
-      <div class="small muted" style="margin-top:8px">当前版本 v${esc(d.version || '')}${cur ? ' · 当前镜像 ' + esc(cur) : ''}；数据库类应用升级后通常无法降级回退。</div>`,
+    body: projectKind
+      ? `<p class="small muted" style="margin-top:0">按 compose 拉取镜像并重建容器；升级前自动保存 compose 快照，可在版本历史里回滚。</p>
+        <label>目标镜像（可选）</label><input class="input" id="upImage" placeholder="留空 = 按现有 compose 的镜像 tag 拉取最新" autocomplete="off">
+        <div class="small muted" style="margin-top:8px">多镜像项目只能留空；指定镜像会替换 compose 中唯一的 image 行。当前版本 v${esc(d.version || '')}。</div>`
+      : `<p class="small muted" style="margin-top:0">替换容器镜像并重建容器。升级前会自动保存 compose 快照，健康检查失败会自动恢复旧版本。</p>
+        <label>目标镜像</label><input class="input" id="upImage" placeholder="${esc(cur || '例如 gitea/gitea:1.23.0')}" autocomplete="off">
+        <div class="small muted" style="margin-top:8px">当前版本 v${esc(d.version || '')}${cur ? ' · 当前镜像 ' + esc(cur) : ''}；数据库类应用升级后通常无法降级回退。</div>`,
     footer: '<button class="btn" data-close>取消</button><button class="btn pri" id="upGo">开始升级</button>',
   });
   mask.querySelector('#upGo').onclick = async () => {
     const image = mask.querySelector('#upImage').value.trim();
-    if (!image) { toast('请填写目标镜像', 'bad'); return; }
+    if (!image && !projectKind) { toast('请填写目标镜像', 'bad'); return; }
     let pp = '';
     if (needsPassphraseFor(host)) { pp = await askPassphrase(host); if (pp === null) return; }
     try {

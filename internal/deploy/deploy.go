@@ -730,7 +730,17 @@ func (d *Deployer) Upgrade(ctx context.Context, depID, image, passphrase string)
 		return nil, errors.New("主机不存在")
 	}
 	if dep.Kind == "adopted" || dep.Kind == "project" {
-		return nil, errors.New("该应用不是通过应用市场部署的，暂不支持版本升级")
+		image = strings.TrimSpace(image)
+		if image != "" && !imageRefRe.MatchString(image) {
+			return nil, errors.New("镜像地址不合法，例如 gitea/gitea:1.23.0")
+		}
+		t := d.Tasks.Start("upgrade", "升级 "+dep.PkgTitle+" → "+host.Alias, host.ID)
+		go func() {
+			err := d.upgradeProject(context.Background(), dep, host, image, passphrase, t)
+			t.Finish(err)
+			d.Tasks.Record(t, "deployment", dep.ID)
+		}()
+		return t, nil
 	}
 	pkg, err := packages.Get(dep.Pkg)
 	if err != nil {
@@ -850,6 +860,15 @@ func (d *Deployer) Rollback(ctx context.Context, depID, versionID, passphrase st
 	ver, err := d.Store.GetDeploymentVersion(ctx, versionID)
 	if err != nil || ver.DeploymentID != dep.ID {
 		return nil, errors.New("版本快照不存在")
+	}
+	if dep.Kind == "adopted" || dep.Kind == "project" {
+		t := d.Tasks.Start("rollback", "回滚 "+dep.PkgTitle+" → "+host.Alias, host.ID)
+		go func() {
+			err := d.rollbackProject(context.Background(), dep, host, ver, passphrase, t)
+			t.Finish(err)
+			d.Tasks.Record(t, "deployment", dep.ID)
+		}()
+		return t, nil
 	}
 	pkg, err := packages.Get(dep.Pkg)
 	if err != nil {

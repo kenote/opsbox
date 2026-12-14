@@ -434,3 +434,41 @@ func TestWebtopRender(t *testing.T) {
 		t.Errorf("data_dir 未按 bind 渲染\n%s", out)
 	}
 }
+
+func TestRustDeskRender(t *testing.T) {
+	p, err := Get("rustdesk")
+	if err != nil {
+		t.Fatalf("找不到 rustdesk 包: %v", err)
+	}
+	if p.Port != 0 || p.NeedsDomain || p.Container != "opsbox-rustdesk-hbbs" {
+		t.Fatalf("rustdesk 元数据错误: %+v", p)
+	}
+	params := map[string]string{
+		"relay_host": "203.0.113.10",
+		"relay_port": "21117",
+		"data_dir":   "/mnt/data/rustdesk",
+	}
+	out, err := p.Render(RenderCtx{Host: "203.0.113.10", Params: params, Container: p.Container, Image: p.Image})
+	if err != nil {
+		t.Fatalf("渲染 rustdesk 失败: %v", err)
+	}
+	for _, want := range []string{
+		"image: 'rustdesk/rustdesk-server:latest'",
+		"container_name: 'opsbox-rustdesk-hbbs'",
+		"container_name: 'opsbox-rustdesk-hbbr'",
+		"hbbs -r 203.0.113.10:21117 -k_",
+		"hbbr -k_",
+		"21116:21116/udp",
+		"21117:21117/tcp",
+		"/mnt/data/rustdesk:/root",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rustdesk compose 缺少 %q\n%s", want, out)
+		}
+	}
+	params["data_dir"] = ""
+	out2, _ := p.Render(RenderCtx{Host: "203.0.113.10", Params: params, Container: p.Container, Image: p.Image})
+	if !strings.Contains(out2, "rustdesk-data:/root") {
+		t.Error("data_dir 为空时应使用命名卷 rustdesk-data")
+	}
+}

@@ -1,0 +1,29 @@
+services:
+  hbbs:
+    image: '{{ .Image }}'
+    container_name: '{{ .Container }}'
+    labels:
+      opsbox.managed: "true"
+    restart: unless-stopped
+    command: 'hbbs -r {{ .P "relay_host" }}:{{ .P "relay_port" }} -k_'
+    ports:
+      - '21115:21115/tcp'
+      - '21116:21116/tcp'
+      - '21116:21116/udp'
+      - '21118:21118/tcp'
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/root"{{ else }}"rustdesk-data:/root"{{ end }}
+  hbbr:
+    image: '{{ .Image }}'
+    container_name: 'opsbox-rustdesk-hbbr'
+    labels:
+      opsbox.managed: "true"
+    restart: unless-stopped
+    command: 'hbbr -k_'
+    ports:
+      - '21117:21117/tcp'
+      - '21119:21119/tcp'
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/root"{{ else }}"rustdesk-data:/root"{{ end }}
+volumes:
+  rustdesk-data:

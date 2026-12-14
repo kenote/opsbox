@@ -889,6 +889,14 @@
 
   // ---- extra translations (i18n audit) ----
   Object.assign(EN, {
+  "RustDesk 中继": "RustDesk Relay",
+  "远程桌面": "Remote Desktop",
+  "自建 RustDesk ID/中继服务器（hbbs + hbbr），无需域名；客户端在「ID/中继服务器」里填服务器地址与公钥。": "Self-hosted RustDesk ID/relay server (hbbs + hbbr), no domain required; clients fill in the server address and public key under ID/Relay server.",
+  "服务器地址（客户端填写）": "Server address (for clients)",
+  "公网 IP 或域名，客户端「ID/中继服务器」里填这个地址": "Public IP or domain; clients use it as the ID/Relay server address",
+  "中继端口": "Relay port",
+  "需要在防火墙/云安全组放行 TCP 21115-21119、UDP 21116": "Allow TCP 21115-21119 and UDP 21116 in the firewall/security group",
+  "留空使用 Docker 卷；填绝对路径（如 /mnt/data/rustdesk）把密钥与数据放到指定目录": "Leave empty to use a Docker volume; enter an absolute path (e.g. /mnt/data/rustdesk) to store keys and data there",
   "语言 / Language": "Language",
   "简体中文": "Simplified Chinese",
   "打开应用 ↗": "Open app ↗",

@@ -1,0 +1,31 @@
+name: rustdesk
+title: RustDesk 中继
+version: "1"
+category: 远程桌面
+description: 自建 RustDesk ID/中继服务器（hbbs + hbbr），无需域名；客户端在「ID/中继服务器」里填服务器地址与公钥。
+image: rustdesk/rustdesk-server:latest
+container: opsbox-rustdesk-hbbs
+port: 0
+needs_domain: false
+open_app: false
+memory_mb: 256
+params:
+  - key: relay_host
+    label: 服务器地址（客户端填写）
+    required: true
+    help: 公网 IP 或域名，客户端「ID/中继服务器」里填这个地址
+    pattern: ^[A-Za-z0-9._-]+$
+  - key: relay_port
+    label: 中继端口
+    default: "21117"
+    help: 需要在防火墙/云安全组放行 TCP 21115-21119、UDP 21116
+    pattern: ^[0-9]{1,5}$
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/rustdesk）把密钥与数据放到指定目录
+    pattern: ^/.*
+health:
+  type: container
+post:
+  - >-
+    ufw status 2>/dev/null | grep -q "Status: active" && (ufw allow 21115:21119/tcp; ufw allow 21116/udp) || true

@@ -207,6 +207,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/deployments/{id}/versions", s.listDeploymentVersions)
 		r.Post("/deployments/{id}/upgrade", s.upgradeDeployment)
 		r.Post("/deployments/{id}/rustdesk/info", s.rustDeskInfo)
+		r.Get("/deployments/{id}/vpn/users", s.vpnUsers)
+		r.Put("/deployments/{id}/vpn/users", s.saveVPNUsers)
 		r.Post("/deployments/{id}/rollback", s.rollbackDeployment)
 		r.Patch("/deployments/{id}", s.updateDeployment)
 		r.Get("/deployments/{id}/config", s.deploymentConfig)

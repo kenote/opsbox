@@ -560,3 +560,29 @@ func TestL2TPRender(t *testing.T) {
 		}
 	}
 }
+
+func TestVPNUsersRoundTrip(t *testing.T) {
+	users := []VPNUser{{Username: "alice", Password: "pass1234"}, {Username: "bob", Password: "secret567"}}
+	if err := ValidateVPNUsers(users); err != nil {
+		t.Fatalf("合法用户不应报错: %v", err)
+	}
+	params := BuildVPNUsers(users)
+	if params["vpn_user"] != "alice" || params["vpn_password"] != "pass1234" || params["add_users"] != "bob secret567" {
+		t.Fatalf("BuildVPNUsers 结果错误: %v", params)
+	}
+	back := ParseVPNUsers(params)
+	if len(back) != 2 || back[0].Username != "alice" || back[1].Username != "bob" || back[1].Password != "secret567" {
+		t.Fatalf("ParseVPNUsers 结果错误: %+v", back)
+	}
+	for _, bad := range [][]VPNUser{
+		{},
+		{{Username: "bad user", Password: "pass1234"}},
+		{{Username: "a", Password: "short"}},
+		{{Username: "a", Password: "pass1234"}, {Username: "a", Password: "pass1234"}},
+		{{Username: "a", Password: "pass'1234"}},
+	} {
+		if err := ValidateVPNUsers(bad); err == nil {
+			t.Errorf("非法用户列表应报错: %+v", bad)
+		}
+	}
+}

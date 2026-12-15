@@ -1672,6 +1672,7 @@ async function viewAppDetail(id) {
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
         ${d.pkg === 'rustdesk' ? `<button class="btn" data-act="rsInfo" data-id="${d.id}">中继信息</button>` : ''}
+        ${d.pkg === 'l2tp' ? `<button class="btn" data-act="vpnUsers" data-id="${d.id}">VPN 用户</button>` : ''}
         <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
@@ -4308,6 +4309,62 @@ async function rustDeskInfoDialog(id) {
   };
 }
 
+async function vpnUsersDialog(id) {
+  let data, dep, host = null;
+  try {
+    data = await api('/deployments/' + id);
+    dep = data.deployment;
+    host = dep && dep.hostId ? await api('/hosts/' + dep.hostId).catch(() => null) : null;
+  } catch (e) { toast(e.message, 'bad'); return; }
+  if (!dep || dep.pkg !== 'l2tp') return;
+  let users;
+  try { users = (await api('/deployments/' + id + '/vpn/users')).users || []; }
+  catch (e) { toast(e.message, 'bad'); return; }
+  const rowHtml = (u) => `<div class="vpn-user-row" style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+      <input class="input" data-vu-user placeholder="用户名" value="${esc(u.username || '')}" autocomplete="off">
+      <input class="input" data-vu-pass type="password" placeholder="密码（留空保持不变）" autocomplete="new-password">
+      <button class="btn sm" data-vu-del title="移除">✕</button>
+    </div>`;
+  const mask = openModal({
+    title: 'VPN 用户',
+    body: `<p class="small muted" style="margin-top:0">修改保存后会自动重建 L2TP 容器使配置生效；已有用户的密码留空表示保持不变。</p>
+      <div id="vpnRows">${users.map(rowHtml).join('')}</div>
+      <button class="btn sm" id="vpnAdd">＋ 添加用户</button>
+      <div class="hint small muted" style="margin-top:8px">用户名：字母/数字/下划线/点/短横线；密码 6-64 位，不能含空格、引号、反斜杠。</div>`,
+    footer: '<button class="btn" data-close>取消</button><button class="btn pri" id="vpnSave">保存</button>',
+  });
+  const rows = mask.querySelector('#vpnRows');
+  mask.querySelector('#vpnAdd').onclick = () => { rows.insertAdjacentHTML('beforeend', rowHtml({})); };
+  rows.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-vu-del]');
+    if (btn) btn.closest('.vpn-user-row').remove();
+  });
+  mask.querySelector('#vpnSave').onclick = async () => {
+    const list = [];
+    rows.querySelectorAll('.vpn-user-row').forEach((row) => {
+      const username = row.querySelector('[data-vu-user]').value.trim();
+      const password = row.querySelector('[data-vu-pass]').value;
+      if (username || password) list.push({ username, password });
+    });
+    if (!list.length) { toast('至少需要一个 VPN 用户', 'bad'); return; }
+    let pp = '';
+    if (needsPassphraseFor(host)) {
+      pp = await askPassphrase(host.alias + ' 的私钥密码');
+      if (pp === null) return;
+    }
+    const btn = mask.querySelector('#vpnSave');
+    btn.disabled = true; btn.textContent = '保存中…';
+    try {
+      await api('/deployments/' + id + '/vpn/users', { method: 'PUT', body: { users: list, passphrase: pp } });
+      closeModal();
+      toast('VPN 用户已更新');
+    } catch (e) {
+      toast(e.message, 'bad');
+      btn.disabled = false; btn.textContent = '保存';
+    }
+  };
+}
+
 async function deploymentVersions(id) {
   let list = [], d = null;
   try {
@@ -4601,6 +4658,7 @@ document.addEventListener('click', async (e) => {
       case 'installTools': return installTools(id);
       case 'upgradeDep': return upgradeDeployment(id);
       case 'rsInfo': return rustDeskInfoDialog(id);
+      case 'vpnUsers': return vpnUsersDialog(id);
       case 'depVersions': return deploymentVersions(id);
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);

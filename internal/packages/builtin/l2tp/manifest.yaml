@@ -1,0 +1,33 @@
+name: l2tp
+title: L2TP/IPsec VPN
+version: "latest"
+category: 网络 / VPN
+description: 基于 hwdsl2/ipsec-vpn-server 的 L2TP/IPsec（同时支持 IKEv2）VPN，使用宿主机网络与内核 IPsec 模块，无需域名；客户端填服务器 IP、PSK、用户名和密码即可拨号。
+image: hwdsl2/ipsec-vpn-server:latest
+container: opsbox-l2tp
+port: 0
+needs_domain: false
+open_app: false
+memory_mb: 256
+params:
+  - key: ipsec_psk
+    label: IPsec 预共享密钥（PSK）
+    secret: true
+    generate: true
+    help: 自动生成，部署完成后在应用详情里查看；L2TP 客户端拨号时填写
+  - key: vpn_user
+    label: VPN 用户名
+    default: vpnuser
+    required: true
+    help: L2TP/IPsec 拨号账号；可用 VPN_ADDL_USERS 方式再添加多个账号
+    pattern: ^[A-Za-z0-9_.-]{1,32}$
+  - key: vpn_password
+    label: VPN 密码
+    secret: true
+    generate: true
+    help: 自动生成，部署完成后在应用详情里查看
+health:
+  type: container
+post:
+  - >-
+    if ufw status 2>/dev/null | grep -q "Status: active"; then ufw allow 500/udp && ufw allow 4500/udp && ufw allow 1701/tcp && ufw allow 1701/udp; fi

@@ -507,3 +507,33 @@ func TestBitwardenRender(t *testing.T) {
 		t.Error("data_dir 为空时应使用命名卷 bitwarden-data")
 	}
 }
+
+func TestL2TPRender(t *testing.T) {
+	p, err := Get("l2tp")
+	if err != nil {
+		t.Fatalf("找不到 l2tp 包: %v", err)
+	}
+	if p.NeedsDomain || p.Port != 0 || p.Container != "opsbox-l2tp" || p.OpenApp == nil || *p.OpenApp {
+		t.Fatalf("l2tp 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Domain: "", Port: 0, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"ipsec_psk": "psk123456", "vpn_user": "vpnuser", "vpn_password": "pass123456",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 l2tp 失败: %v", err)
+	}
+	for _, want := range []string{
+		"image: 'hwdsl2/ipsec-vpn-server:latest'",
+		"container_name: 'opsbox-l2tp'",
+		"network_mode: host",
+		"privileged: true",
+		"VPN_IPSEC_PSK: 'psk123456'",
+		"VPN_USER: 'vpnuser'",
+		"VPN_PASSWORD: 'pass123456'",
+		"/lib/modules:/lib/modules:ro",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("l2tp compose 缺少 %q\n%s", want, out)
+		}
+	}
+}

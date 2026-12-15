@@ -1,0 +1,22 @@
+services:
+  l2tp:
+    image: '{{ .Image }}'
+    container_name: '{{ .Container }}'
+    labels:
+      opsbox.managed: "true"
+    restart: unless-stopped
+    network_mode: host
+    privileged: true
+    environment:
+      VPN_IPSEC_PSK: '{{ .P "ipsec_psk" }}'
+      VPN_USER: '{{ .P "vpn_user" }}'
+      VPN_PASSWORD: '{{ .P "vpn_password" }}'
+      VPN_DNS_SRV1: '1.1.1.1'
+      VPN_DNS_SRV2: '8.8.8.8'
+    volumes:
+      - /lib/modules:/lib/modules:ro
+      - vpn-ipsec:/etc/ipsec.d
+      - vpn-ppp:/etc/ppp
+volumes:
+  vpn-ipsec:
+  vpn-ppp:

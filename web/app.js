@@ -1288,6 +1288,42 @@ async function cronAction(kind, idx) {
   } catch (e) { toast('操作失败：' + e.message, 'err'); }
 }
 
+
+/* ============ 代码编辑器（CodeMirror 5，本地 vendored） ============ */
+function cmMode(path) {
+  const b = String(path || '').split('/').pop().toLowerCase();
+  if (b === 'dockerfile' || b.startsWith('dockerfile.')) return 'dockerfile';
+  const ext = b.includes('.') ? b.split('.').pop() : '';
+  const map = {
+    js: 'javascript', mjs: 'javascript', cjs: 'javascript', json: 'application/json',
+    yaml: 'yaml', yml: 'yaml', xml: 'xml', html: 'htmlmixed', htm: 'htmlmixed', vue: 'htmlmixed',
+    css: 'css', scss: 'css', less: 'css', md: 'markdown', markdown: 'markdown',
+    sh: 'shell', bash: 'shell', zsh: 'shell', toml: 'toml', py: 'python', sql: 'sql', go: 'go',
+    conf: 'properties', ini: 'properties', env: 'properties', cfg: 'properties', properties: 'properties', nginx: 'nginx',
+  };
+  return map[ext] || 'properties';
+}
+
+function cmEditor(ta, opts = {}) {
+  if (!window.CodeMirror || !ta) return null;
+  const cm = CodeMirror.fromTextArea(ta, {
+    mode: opts.mode || 'properties',
+    lineNumbers: true,
+    lineWrapping: opts.wrap !== false,
+    indentUnit: 2,
+    tabSize: 2,
+    smartIndent: true,
+    matchBrackets: true,
+    autoCloseBrackets: !opts.readOnly,
+    styleActiveLine: true,
+    readOnly: opts.readOnly ? true : false,
+    extraKeys: opts.onSave ? { 'Ctrl-S': opts.onSave, 'Cmd-S': opts.onSave } : {},
+  });
+  cm.on('focus', () => setTimeout(() => cm.refresh(), 0));
+  setTimeout(() => cm.refresh(), 30);
+  return cm;
+}
+
 /* ============ 视图：应用市场 ============ */
 
 async function adoptProjectPrompt(btn) {
@@ -2807,10 +2843,12 @@ async function openFTPFiles(hostId, mount) {
     });
     const ta = mask.querySelector('#ftpEditor');
     ta.value = r.content || '';
+    let cm = null;
     const save = async () => {
-      try { await api(`/hosts/${hostId}/ftp/write`, { method: 'POST', body: { ...sel(raw, p), content: ta.value, encoding: r.encoding || 'utf8' } }); toast('已保存', 'ok'); }
+      try { await api(`/hosts/${hostId}/ftp/write`, { method: 'POST', body: { ...sel(raw, p), content: cm ? cm.getValue() : ta.value, encoding: r.encoding || 'utf8' } }); toast('已保存', 'ok'); }
       catch (e) { toast(e.message, 'bad'); }
     };
+    cm = cmEditor(ta, { mode: cmMode(p), onSave: save });
     mask.querySelector('#ftpSave').onclick = save;
     mask.addEventListener('keydown', (ev) => { if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 's') { ev.preventDefault(); save(); } });
   };
@@ -3338,19 +3376,23 @@ async function openFiles(hostId, mount) {
     });
     const ta = m2.querySelector('#edText');
     ta.value = d.binary ? '' : d.content;
+    let cm = null;
     const doSave = async () => {
       try {
-        await api(`/hosts/${host.id}/files/write`, { method: 'POST', body: { path: p, content: ta.value, passphrase: pp } });
+        await api(`/hosts/${host.id}/files/write`, { method: 'POST', body: { path: p, content: cm ? cm.getValue() : ta.value, passphrase: pp } });
         toast('已保存 ' + p, 'ok');
         closeModal();
         load(cur);
       } catch (e) { toast('保存失败：' + e.message, 'bad'); }
     };
+    cm = cmEditor(ta, { mode: cmMode(p), readOnly, onSave: readOnly ? null : doSave });
     const saveBtn = m2.querySelector('#edSave');
     if (saveBtn) saveBtn.onclick = doSave;
-    ta.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (!readOnly) doSave(); }
-    });
+    if (!cm) {
+      ta.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (!readOnly) doSave(); }
+      });
+    }
   };
 
   let menuEl = null, menuOff = null;

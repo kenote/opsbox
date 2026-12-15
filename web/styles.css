@@ -549,3 +549,11 @@ label.checkbox input { width: auto; margin: 0; }
 .tab.on { color: var(--accent); border-bottom-color: var(--accent); }
 .tab .cnt { font-size: 11px; font-weight: 600; background: #eef1f5; border-radius: 99px; padding: 1px 7px; color: var(--muted); }
 .tab.on .cnt { background: var(--accent-soft); color: var(--accent); }
+
+/* CodeMirror 编辑器 */
+.CodeMirror { height: 58vh; border: 1px solid var(--line); border-radius: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; background: #fff; }
+.CodeMirror-gutters { background: #f8fafc; border-right: 1px solid var(--line); }
+.CodeMirror-linenumber { color: #94a3b8; }
+.CodeMirror-focused { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.CodeMirror .CodeMirror-line { padding: 0 6px; }
+.modal .CodeMirror { height: 55vh; }

@@ -5,6 +5,7 @@ services:
     labels:
       opsbox.managed: "true"
     restart: unless-stopped
+    network_mode: host
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -12,7 +13,7 @@ services:
         bindPort = {{ .P "bind_port" }}
         auth.method = "token"
         auth.token = "{{ .P "auth_token" }}"
-        webServer.addr = "0.0.0.0"
+        webServer.addr = "127.0.0.1"
         webServer.port = {{ .Port }}
         webServer.user = "{{ .P "dashboard_user" }}"
         webServer.password = "{{ .P "dashboard_password" }}"
@@ -20,10 +21,6 @@ services:
         log.level = "info"
         FRPS_EOF
         exec /usr/bin/frps -c /etc/frp/frps.toml
-    ports:
-      - '{{ .P "bind_port" }}:{{ .P "bind_port" }}/tcp'
-      - '{{ .P "bind_port" }}:{{ .P "bind_port" }}/udp'
-      - '127.0.0.1:{{ .Port }}:{{ .Port }}'
     volumes:
       - frps-data:/data/frps
 volumes:

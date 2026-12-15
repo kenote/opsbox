@@ -1,0 +1,55 @@
+name: frpc
+title: frpc
+version: "latest"
+category: 网络 / 内网穿透
+description: frp 客户端（snowdreamtech/frpc 镜像），部署在内网机器上，把本机端口通过公网 VPS 上的 frps 暴露出去；填好 frps 地址、通信端口、Token 与端口映射即可，容器只主动外连，不需要域名与入口端口。
+image: snowdreamtech/frpc:latest
+container: opsbox-frpc
+port: 0
+needs_domain: false
+open_app: false
+memory_mb: 64
+params:
+  - key: server_addr
+    label: frps 服务器地址
+    required: true
+    help: 公网 VPS 的 IP 或域名（frps 所在主机）
+    pattern: ^[A-Za-z0-9._-]+$
+  - key: server_port
+    label: frps 通信端口
+    default: "7000"
+    required: true
+    help: frps 的 bindPort，默认 7000
+    pattern: ^[1-9][0-9]{0,4}$
+  - key: auth_token
+    label: frps 认证 Token
+    secret: true
+    required: true
+    help: 与 frps 部署时生成的 auth_token 保持一致
+    pattern: ^[A-Za-z0-9._-]{8,128}$
+  - key: proxy_name
+    label: 代理名称
+    default: web
+    required: true
+    help: 主代理的名称，仅字母、数字、点、下划线、短横线
+    pattern: ^[A-Za-z0-9._-]{1,32}$
+  - key: local_ip
+    label: 内网目标地址
+    default: 127.0.0.1
+    help: frpc 转发到的本机/内网地址，一般为 127.0.0.1
+    pattern: ^[A-Za-z0-9.:_-]+$
+  - key: local_port
+    label: 内网服务端口
+    required: true
+    help: 要暴露的内网服务端口（如 8080）
+    pattern: ^[1-9][0-9]{0,4}$
+  - key: remote_port
+    label: 远程暴露端口
+    required: true
+    help: 在 VPS 上对外暴露的端口（如 6001），需在 VPS 防火墙/云安全组放行
+    pattern: ^[1-9][0-9]{0,4}$
+  - key: extra_proxies
+    label: 额外代理（可选）
+    help: 多个代理用分号或换行分隔，格式「名称 本机端口 远程端口」或「名称 本地IP 本机端口 远程端口」，均为 TCP
+health:
+  type: container

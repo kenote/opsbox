@@ -607,14 +607,58 @@ func TestFrpsRender(t *testing.T) {
 		"bindPort = 7000",
 		`auth.token = "tok-abc_123"`,
 		"webServer.port = 7500",
+		`webServer.addr = "127.0.0.1"`,
 		`webServer.user = "admin"`,
 		`webServer.password = "Passw0rd_x"`,
-		"'7000:7000/tcp'",
-		"'127.0.0.1:7500:7500'",
+		"network_mode: host",
 		"exec /usr/bin/frps -c /etc/frp/frps.toml",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("frps compose 缺少 %q\n%s", want, out)
 		}
+	}
+}
+
+func TestFRPCRender(t *testing.T) {
+	p, err := Get("frpc")
+	if err != nil {
+		t.Fatalf("找不到 frpc 包: %v", err)
+	}
+	if p.Port != 0 || p.NeedsDomain || p.Container != "opsbox-frpc" {
+		t.Fatalf("frpc 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Port: 0, Host: "10.0.0.5", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"server_addr": "203.0.113.10", "server_port": "7000", "auth_token": "tok-abc_123",
+		"proxy_name": "web", "local_ip": "127.0.0.1", "local_port": "8080", "remote_port": "6001",
+		"extra_proxies": "api 127.0.0.1 9090 6002; db 5432 6003",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 frpc 失败: %v", err)
+	}
+	for _, want := range []string{
+		"image: 'snowdreamtech/frpc:latest'",
+		"container_name: 'opsbox-frpc'",
+		`serverAddr = "203.0.113.10"`,
+		"serverPort = 7000",
+		`auth.token = "tok-abc_123"`,
+		"[[proxies]]",
+		`name = "web"`,
+		"localPort = 8080",
+		"remotePort = 6001",
+		`name = "api"`,
+		"localPort = 9090",
+		"remotePort = 6002",
+		`name = "db"`,
+		`localIP = "127.0.0.1"`,
+		"localPort = 5432",
+		"remotePort = 6003",
+		"exec /usr/bin/frpc -c /etc/frp/frpc.toml",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("frpc compose 缺少 %q\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "[[proxies]]") != 3 {
+		t.Errorf("应生成 3 个代理块\n%s", out)
 	}
 }

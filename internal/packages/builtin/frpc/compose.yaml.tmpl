@@ -1,0 +1,19 @@
+services:
+  frpc:
+    image: '{{ .Image }}'
+    container_name: '{{ .Container }}'
+    labels:
+      opsbox.managed: "true"
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /etc/frp/frpc.toml <<'FRPC_EOF'
+        serverAddr = "{{ .P "server_addr" }}"
+        serverPort = {{ .P "server_port" }}
+        auth.method = "token"
+        auth.token = "{{ .P "auth_token" }}"
+        loginFailExit = false
+        {{ .FRPCProxies }}
+        FRPC_EOF
+        exec /usr/bin/frpc -c /etc/frp/frpc.toml

@@ -2,7 +2,7 @@ name: frps
 title: frps
 version: "latest"
 category: 网络 / 内网穿透
-description: 基于 fatedier/frp 的 frps 服务端（snowdreamtech/frps 镜像），用于把内网设备的端口通过公网 VPS 暴露出去；带 Web 仪表盘，通信端口需在防火墙/云安全组放行，仪表盘仅监听 127.0.0.1，用 SSH 隧道或绑定域名访问。
+description: 基于 fatedier/frp 的 frps 服务端（snowdreamtech/frps 镜像），用于把内网设备的端口通过公网 VPS 暴露出去；使用宿主机网络，frpc 映射的 remotePort 直接对外暴露（需自行在 UFW/云安全组放行）；通信端口需放行，仪表盘仅监听 127.0.0.1，用 SSH 隧道或绑定域名访问。
 image: snowdreamtech/frps:latest
 container: opsbox-frps
 port: 7500
@@ -26,7 +26,7 @@ params:
     label: frps 仪表盘用户名
     default: admin
     required: true
-    help: 登录 frps Web 仪表盘（http://VPS_IP:端口）时使用
+    help: 登录 frps Web 仪表盘（仅 127.0.0.1，走 SSH 隧道）时使用
     pattern: ^[A-Za-z0-9._-]{1,32}$
   - key: dashboard_password
     label: frps 仪表盘密码

@@ -29,6 +29,34 @@ func (s *Server) vpnUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"users": vpnUserViews(users)})
 }
 
+// vpnConfig：POST /api/deployments/{id}/vpn/config
+func (s *Server) vpnConfig(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	cfg, err := s.Deploy.VPNConfig(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	dep, err := s.Store.GetDeployment(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	host, err := s.Store.GetHost(r.Context(), dep.HostID)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "主机不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"server": host.IP,
+		"psk":    cfg.PSK,
+		"users":  cfg.Users,
+		"net":    cfg.Net,
+		"pool":   cfg.Pool,
+		"local":  cfg.Local,
+	})
+}
+
 // saveVPNUsers：PUT /api/deployments/{id}/vpn/users
 func (s *Server) saveVPNUsers(w http.ResponseWriter, r *http.Request) {
 	var req struct {

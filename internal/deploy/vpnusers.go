@@ -31,6 +31,40 @@ func (d *Deployer) VPNUsers(ctx context.Context, depID string) ([]packages.VPNUs
 	return users, nil
 }
 
+// VPNConfig 返回 L2TP 客户端的连接配置（含 PSK 与全部用户密码，配合访问令牌鉴权使用）。
+type VPNConfig struct {
+	PSK   string             `json:"psk"`
+	Users []packages.VPNUser `json:"users"`
+	Net   string             `json:"net"`
+	Pool  string             `json:"pool"`
+	Local string             `json:"local"`
+}
+
+// VPNConfig 读取连接配置。
+func (d *Deployer) VPNConfig(ctx context.Context, depID string) (*VPNConfig, error) {
+	dep, err := d.Store.GetDeployment(ctx, depID)
+	if err != nil {
+		return nil, errors.New("部署不存在")
+	}
+	if dep.Pkg != "l2tp" {
+		return nil, errors.New("该应用不是 L2TP/IPsec VPN")
+	}
+	params, err := d.decryptParams(dep)
+	if err != nil {
+		return nil, err
+	}
+	users := packages.ParseVPNUsers(params)
+	packages.NormalizeVPNUsers(users)
+	ctx2 := packages.RenderCtx{Params: params}
+	return &VPNConfig{
+		PSK:   params["ipsec_psk"],
+		Users: users,
+		Net:   params["l2tp_net"],
+		Pool:  ctx2.L2TPPool(),
+		Local: ctx2.L2TPLocal(),
+	}, nil
+}
+
 // SyncVPNUsers 把用户列表写回部署参数，重新渲染 compose 并重建容器使其生效。
 func (d *Deployer) SyncVPNUsers(ctx context.Context, depID string, users []packages.VPNUser, passphrase string) error {
 	dep, err := d.Store.GetDeployment(ctx, depID)

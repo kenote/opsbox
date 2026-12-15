@@ -1672,7 +1672,8 @@ async function viewAppDetail(id) {
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
         ${d.pkg === 'rustdesk' ? `<button class="btn" data-act="rsInfo" data-id="${d.id}">中继信息</button>` : ''}
-        ${d.pkg === 'l2tp' ? `<button class="btn" data-act="vpnUsers" data-id="${d.id}">VPN 用户</button>` : ''}
+        ${d.pkg === 'l2tp' ? `<button class="btn" data-act="vpnConfig" data-id="${d.id}">连接配置</button>
+        <button class="btn" data-act="vpnUsers" data-id="${d.id}">VPN 用户</button>` : ''}
         <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
@@ -4309,6 +4310,37 @@ async function rustDeskInfoDialog(id) {
   };
 }
 
+async function vpnConfigDialog(id) {
+  let cfg;
+  try { cfg = await api('/deployments/' + id + '/vpn/config', { method: 'POST', body: {} }); }
+  catch (e) { toast(e.message, 'bad'); return; }
+  const users = cfg.users || [];
+  const text = [
+    '服务器: ' + cfg.server,
+    '预共享密钥: ' + cfg.psk,
+    ...users.map((u) => `用户名: ${u.username}  密码: ${u.password}`),
+  ].join('\n');
+  const mask = openModal({
+    title: 'L2TP/IPsec 连接配置',
+    body: `<p class="small muted" style="margin-top:0">手机/电脑新建 L2TP/IPsec VPN：服务器填下面的 IP，预共享密钥填 PSK，用户名密码选下面任一账号；加密方式用默认（MSCHAPv2）即可。</p>
+      <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center">
+        <div class="small muted">服务器</div><div class="mono">${esc(cfg.server)}</div>
+        <div class="small muted">预共享密钥（PSK）</div><div class="mono" style="word-break:break-all">${esc(cfg.psk || '')}</div>
+        <div class="small muted">网段 / 地址池</div><div class="mono small">${esc(cfg.net || '')} <span class="muted">· ${esc(cfg.pool || '')}</span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="small muted" style="margin-bottom:8px">拨号账号</div>
+      <div class="table-wrap"><table><thead><tr><th>用户名</th><th>密码</th></tr></thead>
+        <tbody>${users.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td class="mono">${esc(u.password)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint small muted" style="margin-top:10px">IKEv2 客户端同样可使用上面的用户名/密码（服务器填同一 IP）；L2TP 需要放行 UDP 500/4500 与 TCP/UDP 1701。</div>`,
+    footer: '<button class="btn" data-close>关闭</button><button class="btn pri" id="vpnCopyCfg">复制配置</button>',
+  });
+  mask.querySelector('#vpnCopyCfg').onclick = async () => {
+    await copyText(text);
+    toast('连接配置已复制');
+  };
+}
+
 async function vpnUsersDialog(id) {
   let data, dep, host = null;
   try {
@@ -4659,6 +4691,7 @@ document.addEventListener('click', async (e) => {
       case 'upgradeDep': return upgradeDeployment(id);
       case 'rsInfo': return rustDeskInfoDialog(id);
       case 'vpnUsers': return vpnUsersDialog(id);
+      case 'vpnConfig': return vpnConfigDialog(id);
       case 'depVersions': return deploymentVersions(id);
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);

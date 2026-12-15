@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -341,6 +342,78 @@ type RenderCtx struct {
 // P 返回参数值；$ 会被 compose 当成变量插值，这里转义成字面量。
 func (c RenderCtx) P(key string) string {
 	return strings.ReplaceAll(c.Params[key], "$", "$$")
+}
+
+// addIP 对 IPv4 做偏移（超出 255 时按 32 位加法进位）。
+func addIP(ip net.IP, n int) net.IP {
+	v4 := ip.To4()
+	if v4 == nil {
+		return ip
+	}
+	x := uint32(v4[0])<<24 | uint32(v4[1])<<16 | uint32(v4[2])<<8 | uint32(v4[3])
+	x += uint32(n)
+	return net.IPv4(byte(x>>24), byte(x>>16), byte(x>>8), byte(x))
+}
+
+// L2TPLocal 返回 L2TP 服务端地址：优先用手动填写值，否则取网段的第一个可用地址。
+func (c RenderCtx) L2TPLocal() string {
+	if v := strings.TrimSpace(c.Params["l2tp_local"]); v != "" {
+		return v
+	}
+	_, ipnet, err := net.ParseCIDR(strings.TrimSpace(c.Params["l2tp_net"]))
+	if err != nil {
+		return ""
+	}
+	return addIP(ipnet.IP, 1).String()
+}
+
+// L2TPPool 返回 L2TP 客户端地址池：优先用手动填写值，否则取网段内 .10-.250。
+func (c RenderCtx) L2TPPool() string {
+	if v := strings.TrimSpace(c.Params["l2tp_pool"]); v != "" {
+		return v
+	}
+	_, ipnet, err := net.ParseCIDR(strings.TrimSpace(c.Params["l2tp_net"]))
+	if err != nil {
+		return ""
+	}
+	return addIP(ipnet.IP, 10).String() + "-" + addIP(ipnet.IP, 250).String()
+}
+
+// extraVPNUsers 解析 add_users 参数（每行「用户名 密码」）。
+func (c RenderCtx) extraVPNUsers() [][2]string {
+	var out [][2]string
+	for _, line := range strings.Split(c.Params["add_users"], "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		user := strings.ReplaceAll(f[0], "$", "$$")
+		pass := strings.ReplaceAll(strings.Join(f[1:], ""), "$", "$$")
+		out = append(out, [2]string{user, pass})
+	}
+	return out
+}
+
+// AddUsers 返回 VPN_ADDL_USERS 的值（空格分隔）。
+func (c RenderCtx) AddUsers() string {
+	var users []string
+	for _, u := range c.extraVPNUsers() {
+		users = append(users, u[0])
+	}
+	return strings.Join(users, " ")
+}
+
+// AddPasswords 返回 VPN_ADDL_PASSWORDS 的值（空格分隔）。
+func (c RenderCtx) AddPasswords() string {
+	var passes []string
+	for _, u := range c.extraVPNUsers() {
+		passes = append(passes, u[1])
+	}
+	return strings.Join(passes, " ")
 }
 
 // Render 渲染 Compose 模板。

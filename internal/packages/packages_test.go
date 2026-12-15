@@ -518,6 +518,7 @@ func TestL2TPRender(t *testing.T) {
 	}
 	out, err := p.Render(RenderCtx{Domain: "", Port: 0, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
 		"ipsec_psk": "psk123456", "vpn_user": "vpnuser", "vpn_password": "pass123456",
+		"l2tp_net": "192.168.42.0/24",
 	}})
 	if err != nil {
 		t.Fatalf("渲染 l2tp 失败: %v", err)
@@ -531,9 +532,31 @@ func TestL2TPRender(t *testing.T) {
 		"VPN_USER: 'vpnuser'",
 		"VPN_PASSWORD: 'pass123456'",
 		"/lib/modules:/lib/modules:ro",
+		"VPN_L2TP_NET: '192.168.42.0/24'",
+		"VPN_L2TP_LOCAL: '192.168.42.1'",
+		"VPN_L2TP_POOL: '192.168.42.10-192.168.42.250'",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("l2tp compose 缺少 %q\n%s", want, out)
+		}
+	}
+	out3, err := p.Render(RenderCtx{Domain: "", Port: 0, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"ipsec_psk": "psk", "vpn_user": "u1", "vpn_password": "p1",
+		"l2tp_net": "10.20.0.0/16", "l2tp_local": "", "l2tp_pool": "",
+		"add_users": "alice pa$1\nbob secret2\n",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 l2tp 自定义网段失败: %v", err)
+	}
+	for _, want := range []string{
+		"VPN_L2TP_NET: '10.20.0.0/16'",
+		"VPN_L2TP_LOCAL: '10.20.0.1'",
+		"VPN_L2TP_POOL: '10.20.0.10-10.20.0.250'",
+		"VPN_ADDL_USERS: 'alice bob'",
+		"VPN_ADDL_PASSWORDS: 'pa$$1 secret2'",
+	} {
+		if !strings.Contains(out3, want) {
+			t.Errorf("l2tp 自定义渲染缺少 %q\n%s", want, out3)
 		}
 	}
 }

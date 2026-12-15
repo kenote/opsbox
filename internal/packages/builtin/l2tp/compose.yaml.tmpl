@@ -11,6 +11,13 @@ services:
       VPN_IPSEC_PSK: '{{ .P "ipsec_psk" }}'
       VPN_USER: '{{ .P "vpn_user" }}'
       VPN_PASSWORD: '{{ .P "vpn_password" }}'
+      VPN_L2TP_NET: '{{ .P "l2tp_net" }}'
+      VPN_L2TP_LOCAL: '{{ .L2TPLocal }}'
+      VPN_L2TP_POOL: '{{ .L2TPPool }}'
+      {{- if .AddUsers }}
+      VPN_ADDL_USERS: '{{ .AddUsers }}'
+      VPN_ADDL_PASSWORDS: '{{ .AddPasswords }}'
+      {{- end }}
       VPN_DNS_SRV1: '1.1.1.1'
       VPN_DNS_SRV2: '8.8.8.8'
     volumes:

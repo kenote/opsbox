@@ -541,3 +541,11 @@ label.checkbox input { width: auto; margin: 0; }
 .adopt-bar select.input{width:340px;min-width:280px;max-width:100%}
 .adopt-bar input.input{width:180px;max-width:100%}
 .adopt-bar .btn{height:34px}
+
+/* 应用市场 tab 标签页 */
+.tabs { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--line); }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; margin: 0 22px -1px 0; padding: 9px 2px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.tab:hover { color: var(--ink); }
+.tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+.tab .cnt { font-size: 11px; font-weight: 600; background: #eef1f5; border-radius: 99px; padding: 1px 7px; color: var(--muted); }
+.tab.on .cnt { background: var(--accent-soft); color: var(--accent); }

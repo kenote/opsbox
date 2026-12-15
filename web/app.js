@@ -1412,6 +1412,7 @@ async function adoptDialog() {
 async function viewApps() {
   const [pkgs, deps, hosts] = await Promise.all([api('/packages'), api('/deployments'), api('/hosts')]);
   S.packages = pkgs; S.deployments = deps; S.hosts = hosts;
+  const tab = S.appsTab === 'deployed' ? 'deployed' : 'packages';
   setCrumb('<b>应用市场</b>');
   setTopActions('<button class="btn" data-act="adoptService">＋ 接管已有服务</button>');
   const colors = { gitea: '#3a7d5c', wireguard: '#88171a', 'hermes-agent': '#c96442', shiqu: '#8b5e34' };
@@ -1441,16 +1442,20 @@ async function viewApps() {
       <td class="td-actions"><button class="btn sm ghost" data-act="rmDep" data-id="${d.id}">移除记录</button></td>
     </tr>`;
   }).join('');
-  $('#view').innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">应用市场</h1><div class="page-sub">选一个应用包，一键装到任意 VPS：自动建目录、起容器、绑域名、签 HTTPS 证书</div></div>
-      <button class="btn" data-act="importPkg">导入应用包</button></div>
-    ${noHostsHint('部署应用')}
-    <div class="pkg-grid">${cards}</div>
-    <div class="card" style="margin-top:22px">
+  const pkgPane = `${noHostsHint('部署应用')}<div class="pkg-grid">${cards}</div>`;
+  const depPane = `<div class="card">
       <div class="card-head"><h3>已部署</h3><span class="hint">${deps.length} 个</span>${deps.length ? '<button class="btn ghost sm" data-act="clearDeps" style="margin-left:auto" title="只删除本地记录，不会停止或删除服务器上的容器">清除全部记录</button>' : ''}</div>
       ${deps.length ? `<table><thead><tr><th>应用</th><th>状态</th><th>主机</th><th>域名</th><th>部署时间</th><th class="th-actions">操作</th></tr></thead><tbody>${depRows}</tbody></table>`
         : '<div class="empty">还没有部署记录</div>'}
     </div>`;
+  $('#view').innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">应用市场</h1><div class="page-sub">选一个应用包，一键装到任意 VPS：自动建目录、起容器、绑域名、签 HTTPS 证书</div></div>
+      ${tab === 'packages' ? '<button class="btn" data-act="importPkg">导入应用包</button>' : ''}</div>
+    <div class="tabs" role="tablist">
+      <button class="tab ${tab === 'packages' ? 'on' : ''}" role="tab" data-act="appsTab" data-tab="packages">应用包<span class="cnt">${pkgs.length}</span></button>
+      <button class="tab ${tab === 'deployed' ? 'on' : ''}" role="tab" data-act="appsTab" data-tab="deployed">已部署<span class="cnt">${deps.length}</span></button>
+    </div>
+    ${tab === 'packages' ? pkgPane : depPane}`;
   updateSideStats();
 }
 
@@ -4671,6 +4676,7 @@ document.addEventListener('click', async (e) => {
       case 'retrust': return retrustHost(id);
       case 'refreshRegion': return refreshHostRegion(id);
       case 'openHost': return go('#/hosts/' + id);
+      case 'appsTab': S.appsTab = el.dataset.tab; return viewApps();
       case 'adoptService': return adoptDialog();
       case 'adoptProjectPick': return adoptProjectPrompt(e.target.closest('[data-act]'));
       case 'openApp': return go('#/apps/' + id);

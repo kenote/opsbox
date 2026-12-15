@@ -490,7 +490,7 @@ func TestBitwardenRender(t *testing.T) {
 	for _, want := range []string{
 		"image: 'vaultwarden/server:latest'",
 		"container_name: 'opsbox-bitwarden'",
-	"127.0.0.1:18080:80",
+		"127.0.0.1:18080:80",
 		"DOMAIN: 'https://vault.example.com'",
 		"SIGNUPS_ALLOWED: 'true'",
 		"ADMIN_TOKEN: 'tok123'",
@@ -583,6 +583,38 @@ func TestVPNUsersRoundTrip(t *testing.T) {
 	} {
 		if err := ValidateVPNUsers(bad); err == nil {
 			t.Errorf("非法用户列表应报错: %+v", bad)
+		}
+	}
+}
+
+func TestFrpsRender(t *testing.T) {
+	p, err := Get("frps")
+	if err != nil {
+		t.Fatalf("找不到 frps 包: %v", err)
+	}
+	if p.Port != 7500 || p.NeedsDomain || p.Container != "opsbox-frps" || p.Health.Type != "http" {
+		t.Fatalf("frps 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Domain: "", Port: 7500, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"auth_token": "tok-abc_123", "bind_port": "7000", "dashboard_user": "admin", "dashboard_password": "Passw0rd_x",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 frps 失败: %v", err)
+	}
+	for _, want := range []string{
+		"image: 'snowdreamtech/frps:latest'",
+		"container_name: 'opsbox-frps'",
+		"bindPort = 7000",
+		`auth.token = "tok-abc_123"`,
+		"webServer.port = 7500",
+		`webServer.user = "admin"`,
+		`webServer.password = "Passw0rd_x"`,
+		"'7000:7000/tcp'",
+		"'127.0.0.1:7500:7500'",
+		"exec /usr/bin/frps -c /etc/frp/frps.toml",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("frps compose 缺少 %q\n%s", want, out)
 		}
 	}
 }

@@ -1,0 +1,43 @@
+name: frps
+title: frps
+version: "latest"
+category: 网络 / 内网穿透
+description: 基于 fatedier/frp 的 frps 服务端（snowdreamtech/frps 镜像），用于把内网设备的端口通过公网 VPS 暴露出去；带 Web 仪表盘，通信端口需在防火墙/云安全组放行，仪表盘仅监听 127.0.0.1，用 SSH 隧道或绑定域名访问。
+image: snowdreamtech/frps:latest
+container: opsbox-frps
+port: 7500
+needs_domain: false
+memory_mb: 128
+params:
+  - key: auth_token
+    label: frps 认证 Token
+    secret: true
+    generate: true
+    required: true
+    help: frpc 客户端连接时必须填写同一个 token；只允许字母、数字、点、下划线和短横线（8-128 位）
+    pattern: ^[A-Za-z0-9._-]{8,128}$
+  - key: bind_port
+    label: frps 通信端口（bindPort）
+    default: "7000"
+    required: true
+    help: frpc 连接服务端用的 TCP 端口，需要在防火墙/云安全组放行 TCP 与 UDP
+    pattern: ^[1-9][0-9]{1,4}$
+  - key: dashboard_user
+    label: frps 仪表盘用户名
+    default: admin
+    required: true
+    help: 登录 frps Web 仪表盘（http://VPS_IP:端口）时使用
+    pattern: ^[A-Za-z0-9._-]{1,32}$
+  - key: dashboard_password
+    label: frps 仪表盘密码
+    secret: true
+    generate: true
+    required: true
+    help: 自动生成；只允许字母、数字、点、下划线、@、#、%、+、短横线（8-64 位）
+    pattern: ^[A-Za-z0-9._@#%+-]{8,64}$
+health:
+  type: http
+  path: /
+post:
+  - >-
+    if ufw status 2>/dev/null | grep -q "Status: active"; then ufw allow {{ .P "bind_port" }}/tcp && ufw allow {{ .P "bind_port" }}/udp; fi

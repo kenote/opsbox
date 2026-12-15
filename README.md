@@ -107,6 +107,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `bitwarden` | Vaultwarden (Bitwarden-compatible vault); single container, needs a domain for HTTPS |
 | `rustdesk` | RustDesk ID/relay server (hbbs + hbbr), ports 21115-21119; no domain needed |
 | `webtop` | LinuxServer Webtop (XFCE) browser desktop over HTTPS; ~2 GB image, recommended 4 GB+ RAM |
+| `frps` | frp reverse proxy server (snowdreamtech/frps); frpc connects on bindPort, dashboard is bound to 127.0.0.1 (SSH tunnel or domain) |
 
 ## Repository layout
 

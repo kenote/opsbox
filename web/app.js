@@ -1609,13 +1609,18 @@ async function viewDeploy(pkgName, hostId) {
   if (!S.keys.length) S.keys = await api('/keys').catch(() => []);
   const pkg = pkgs.find((p) => p.name === pkgName);
   if (!pkg) { setCrumb('<b>应用市场</b>'); $('#view').innerHTML = '<div class="empty">应用包不存在</div>'; return; }
+  const memKey = 'opsbox.deployForm.' + pkg.name;
+  let mem = {};
+  try { mem = JSON.parse(localStorage.getItem(memKey) || '{}') || {}; } catch (e) { mem = {}; }
   setCrumb(`<a href="#/apps">应用市场</a> / <b>部署 ${esc(pt(pkg.title))}</b>`);
   setTopActions('');
   const sshHosts = hosts.filter((h) => (h.protocol || 'ssh') === 'ssh');
-  const hostOpts = sshHosts.map((h) => `<option value="${h.id}" ${h.id === hostId ? 'selected' : ''}>${esc(h.alias)} · ${esc(h.ip)}</option>`).join('');
+  const selHost = hostId || mem.hostId || '';
+  const hostOpts = sshHosts.map((h) => `<option value="${h.id}" ${h.id === selHost ? 'selected' : ''}>${esc(h.alias)} · ${esc(h.ip)}</option>`).join('');
   const pparams = (pkg.params || []).filter((p) => !p.hidden).map((p) => {
     const help = p.help ? `<div class="small muted" style="margin-top:3px">${esc(pt(p.help))}</div>` : '';
-    const def = p.secret ? '' : (p.default || '');
+    const def0 = p.secret ? '' : (p.default || '');
+    const def = (mem.params && typeof mem.params[p.key] === 'string') ? mem.params[p.key] : def0;
     const ph = p.secret ? (p.generate ? '留空自动生成' : '请输入') : (p.default || '');
     const mustFill = p.required && !p.generate;
     return `<div class="full"><label>${esc(pt(p.label || p.key))}${p.required ? ' <span style="color:var(--bad)">*</span>' : ''}</label>
@@ -1633,23 +1638,24 @@ async function viewDeploy(pkgName, hostId) {
         <select id="fHost">${hostOpts || '<option value="">无可用主机</option>'}</select>
         <div style="height:12px"></div>
         ${(pkg.needsDomain || pkg.optionalDomain) ? `<label>域名${pkg.needsDomain ? '（完整域名，DNS 已解析到这台 VPS）' : '（可选，不填则走 IP:端口）'}</label>
-          <input id="fDomain" placeholder="如 git.example.com">
+          <input id="fDomain" value="${esc(mem.domain || '')}" placeholder="如 git.example.com">
           <div class="small muted" style="margin-top:4px">${pkg.needsDomain ? "Caddy 会自动申请 Let's Encrypt 证书；80/443 需保持可用。" : "不填：直接 http://IP:端口；填了：Caddy 自动申请证书并走 HTTPS。"}</div>` : `<div class="small muted">该应用不需要域名，只在本机 127.0.0.1 上提供端口。</div>`}
         <div style="height:12px"></div>
         <label>容器端口</label>
-        <input id="fPort" type="number" value="${pkg.port}" min="1" max="65535">
+        <input id="fPort" type="number" value="${esc(String(mem.port || pkg.port))}" min="1" max="65535">
         <div style="height:12px"></div>
         <label>部署目录（可选）</label>
-        <input id="fDir" placeholder="${esc('/opt/opsbox/apps/' + (pkg.dir || pkg.name))}">
+        <input id="fDir" value="${esc(mem.dir || '')}" placeholder="${esc('/opt/opsbox/apps/' + (pkg.dir || pkg.name))}">
         <div class="small muted" style="margin-top:4px">留空使用默认路径；自定义需绝对路径，不能是系统目录。</div>
-        ${(pkg.needsDomain || pkg.optionalDomain) ? `<div style="margin-top:12px"><label><input type="checkbox" id="fSkip"> 跳过 Caddy（自己已有反向代理）</label></div>` : ''}
+        ${(pkg.needsDomain || pkg.optionalDomain) ? `<div style="margin-top:12px"><label><input type="checkbox" id="fSkip" ${mem.skip ? 'checked' : ''}> 跳过 Caddy（自己已有反向代理）</label></div>` : ''}
         <div id="fPassWrap" hidden style="margin-top:14px"><label>SSH Passphrase（该私钥带密码）</label>
           <input id="fPass" type="password" placeholder="输入私钥密码短语"></div>
       </div></div>
       ${(pkg.params || []).length ? `<div class="card"><div class="card-head"><h3>应用参数</h3><span class="hint">密钥类参数会加密保存</span></div>
         <div class="card-body"><div class="form-grid">${pparams}</div></div></div>` : ''}
     </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:16px">
+      <span class="small muted" style="margin-right:auto">本机浏览器会自动记住已填写内容（含密码）· <a href="javascript:void(0)" id="memClear">清除</a></span>
       <a class="btn" href="#/apps">取消</a>
       <button class="btn pri" id="btnDeploy" ${hosts.length ? '' : 'disabled'}>开始部署</button>
     </div>`;
@@ -1659,6 +1665,24 @@ async function viewDeploy(pkgName, hostId) {
     const h = hosts.find((x) => x.id === ($('#fHost') ? $('#fHost').value : ''));
     wrap.hidden = !needsPassphraseFor(h);
   };
+  const collectMem = () => {
+    const params = {};
+    $$('#view [data-param]').forEach((el) => { params[el.dataset.param] = el.value; });
+    const portEl = $('#fPort');
+    return {
+      hostId: $('#fHost') ? $('#fHost').value : '',
+      domain: $('#fDomain') ? $('#fDomain').value.trim() : '',
+      port: portEl && portEl.value ? Number(portEl.value) : pkg.port,
+      dir: $('#fDir') ? $('#fDir').value.trim() : '',
+      skip: $('#fSkip') ? $('#fSkip').checked : false,
+      params,
+    };
+  };
+  const saveMem = () => { try { localStorage.setItem(memKey, JSON.stringify(collectMem())); } catch (e) {} };
+  $$('#view [data-param], #fDomain, #fPort, #fDir').forEach((el) => el.addEventListener('input', saveMem));
+  if ($('#fSkip')) $('#fSkip').addEventListener('change', saveMem);
+  if ($('#fHost')) $('#fHost').addEventListener('change', () => { saveMem(); syncPass(); });
+  if ($('#memClear')) $('#memClear').onclick = () => { try { localStorage.removeItem(memKey); } catch (e) {} toast('已清除记住的填写内容'); route(); };
   if ($('#fHost')) $('#fHost').onchange = syncPass;
   syncPass();
   $('#btnDeploy').onclick = async () => {
@@ -1673,6 +1697,7 @@ async function viewDeploy(pkgName, hostId) {
     }
     if (!hostId2) { toast('先选择主机', 'bad'); return; }
     if (pkg.needsDomain && !domain && !skip) { toast('请填写域名，或勾选跳过 Caddy', 'bad'); return; }
+    saveMem();
     const btn = $('#btnDeploy');
     btn.disabled = true; btn.textContent = '创建中…';
     try {

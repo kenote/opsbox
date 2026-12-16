@@ -1142,6 +1142,10 @@
     '同步失败：': 'Sync failed: ',
     '项目配置 ·': 'Project config ·',
   });
+  Object.assign(EN, {
+    '本机浏览器会自动记住已填写内容（含密码）· ': 'This browser remembers what you entered (including passwords) · ',
+    '已清除记住的填写内容': 'Cleared remembered form values',
+  });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
     '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',

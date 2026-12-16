@@ -125,6 +125,14 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 		t.Logf("  %s", v)
 	}
 
+	dir := path.Join(remoteRoot, "apps", pkg.DefaultDirName())
+	if req.Dir != "" {
+		if err := ValidateDir(req.Dir); err != nil {
+			return err
+		}
+		dir = path.Clean(req.Dir)
+	}
+
 	port := req.Port
 	if port <= 0 {
 		port = pkg.Port
@@ -132,22 +140,21 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	if port > 0 {
 		used := sshx.RunSoft(client, fmt.Sprintf(`ss -ltn 2>/dev/null | awk 'NR>1 {print $4}' | grep -q ':%d$' && echo BUSY || echo FREE`, port))
 		if strings.Contains(used, "BUSY") {
-			return fmt.Errorf("端口 %d 已被占用，请换一个端口", port)
+			// 同目录的旧部署容器仍占着端口是正常的重新部署场景，compose up 会重建它
+			own := sshx.RunSoft(client, fmt.Sprintf(`docker ps -q --filter label=com.docker.compose.project=%s --filter publish=%d 2>/dev/null | head -1`, shellQuote(path.Base(dir)), port))
+			if strings.TrimSpace(own) == "" {
+				return fmt.Errorf("端口 %d 已被占用，请换一个端口", port)
+			}
+			t.Logf("端口 %d 由本应用旧容器占用，将随重新部署重建", port)
+		} else {
+			t.Logf("端口 %d 可用", port)
 		}
-		t.Logf("端口 %d 可用", port)
 	}
 
 	// 2. 渲染并写入
 	params, err := pkg.ResolveParams(req.Params)
 	if err != nil {
 		return err
-	}
-	dir := path.Join(remoteRoot, "apps", pkg.DefaultDirName())
-	if req.Dir != "" {
-		if err := ValidateDir(req.Dir); err != nil {
-			return err
-		}
-		dir = path.Clean(req.Dir)
 	}
 	compose, err := pkg.Render(packages.RenderCtx{Domain: req.Domain, Port: port, Host: host.IP, Image: pkg.Image, Container: pkg.Container, Params: params})
 	if err != nil {

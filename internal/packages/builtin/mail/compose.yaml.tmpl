@@ -7,7 +7,7 @@ x-mailu-env: &mailu-env
   INITIAL_ADMIN_ACCOUNT: "admin"
   INITIAL_ADMIN_DOMAIN: '{{ .P "mail_domain" }}'
   INITIAL_ADMIN_PW: '{{ .P "admin_password" }}'
-  INITIAL_ADMIN_MODE: "ifmissing"
+  INITIAL_ADMIN_MODE: "update"
   TLS_FLAVOR: 'mail'
   TLS_CERT_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/{{ .Domain }}/{{ .Domain }}.crt'
   TLS_KEYPAIR_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/{{ .Domain }}/{{ .Domain }}.key'

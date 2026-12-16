@@ -1743,6 +1743,7 @@ async function viewAppDetail(id) {
         <button class="btn" data-act="vpnUsers" data-id="${d.id}">VPN 用户</button>` : ''}
         <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
+        ${!String(d.pkg || '').startsWith('project:') ? `<button class="btn ghost" data-act="depParams" data-id="${d.id}">查看参数</button>` : ''}
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
         <button class="btn ghost" data-act="delDep" data-id="${d.id}">移除记录</button>
       </div></div>
@@ -4383,6 +4384,25 @@ async function rustDeskInfoDialog(id) {
   };
 }
 
+// depParamsDialog 查看部署时保存的应用参数（含自动生成的密码/密钥）。
+async function depParamsDialog(id) {
+  let data;
+  try { data = await api('/api/deployments/' + id + '/params'); } catch (e) { toast(e.message, 'bad'); return; }
+  const rows = (data.params || []).map((p) => `<tr>
+      <td>${esc(p.label || p.key)}<div class="small muted mono">${esc(p.key)}</div></td>
+      <td class="mono small" style="word-break:break-all">${esc(p.value)} <span class="copy" data-copy="${esc(p.value)}">复制</span></td>
+    </tr>`).join('');
+  openModal({
+    title: '部署参数',
+    wide: true,
+    body: rows
+      ? `<div class="small muted" style="margin-bottom:10px">以下为部署时保存的参数，包含自动生成的密码/密钥，请妥善保管。</div>
+         <div class="table-wrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : '<div class="empty">该应用没有保存可显示的参数</div>',
+    footer: `<button class="btn" data-close>关闭</button>`,
+  });
+}
+
 async function vpnConfigDialog(id) {
   let cfg;
   try { cfg = await api('/deployments/' + id + '/vpn/config', { method: 'POST', body: {} }); }
@@ -4767,6 +4787,7 @@ document.addEventListener('click', async (e) => {
       case 'vpnUsers': return vpnUsersDialog(id);
       case 'vpnConfig': return vpnConfigDialog(id);
       case 'depVersions': return deploymentVersions(id);
+      case 'depParams': return depParamsDialog(id);
       case 'restartDep': return restartDeployment(id);
       case 'openTunnel': return openTunnelApp(id);
       case 'setDepPort': return setDeploymentPort(id);

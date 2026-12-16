@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -198,6 +199,61 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 		out["package"] = pkg.Manifest
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// deploymentParams 返回部署记录里保存的应用参数（含自动生成的密码/密钥，仅本机面板可见）。
+func (s *Server) deploymentParams(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	d, err := s.Store.GetDeployment(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "部署记录不存在")
+		return
+	}
+	params := map[string]string{}
+	if len(d.ParamsEnc) > 0 {
+		plain, err := s.Store.Decrypt(d.ParamsEnc)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "解密部署参数失败")
+			return
+		}
+		if err := json.Unmarshal([]byte(plain), &params); err != nil {
+			writeErr(w, http.StatusInternalServerError, "参数格式错误")
+			return
+		}
+	}
+	type paramRow struct {
+		Key    string `json:"key"`
+		Label  string `json:"label"`
+		Value  string `json:"value"`
+		Secret bool   `json:"secret"`
+	}
+	rows := []paramRow{}
+	seen := map[string]bool{}
+	if pkg, err := packages.Get(d.Pkg); err == nil {
+		for _, p := range pkg.Manifest.Params {
+			v, ok := params[p.Key]
+			if !ok || v == "" {
+				continue
+			}
+			label := p.Label
+			if label == "" {
+				label = p.Key
+			}
+			rows = append(rows, paramRow{p.Key, label, v, p.Secret})
+			seen[p.Key] = true
+		}
+	}
+	extra := []string{}
+	for k, v := range params {
+		if !seen[k] && v != "" {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	for _, k := range extra {
+		rows = append(rows, paramRow{k, k, params[k], false})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"params": rows})
 }
 
 // deleteDeployment 默认只删本地记录；purge=1 时同时停止并删除容器与应用目录（数据卷保留）。

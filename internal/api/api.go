@@ -204,6 +204,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/deployments", s.listDeployments)
 		r.Post("/deployments", s.createDeployment)
 		r.Get("/deployments/{id}", s.getDeployment)
+		r.Get("/deployments/{id}/params", s.deploymentParams)
 		r.Delete("/deployments/{id}", s.deleteDeployment)
 		r.Post("/deployments/{id}/restart", s.restartDeployment)
 		r.Get("/deployments/{id}/versions", s.listDeploymentVersions)

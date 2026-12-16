@@ -2,6 +2,8 @@ services:
   stalwart:
     image: stalwartlabs/stalwart:v1.3.0
     container_name: opsbox-stalwart
+    # 需要读取 Caddy 数据卷里 0600 的证书文件；同时保证 /etc/stalwart、/var/lib/stalwart 可写
+    user: "0:0"
     init: true
     restart: unless-stopped
     hostname: '{{ .Domain }}'

@@ -22,22 +22,12 @@ x-mailu-env: &mailu-env
   BIND_ADDRESS4: "0.0.0.0"
   BIND_ADDRESS6: "::"
   SUBNET: '{{ .P "subnet" }}'
-  SUBNET6: ""
   RELAYHOST: '[{{ .P "relay_host" }}]:{{ .P "relay_port" }}'
   RELAYUSER: '{{ .P "relay_user" }}'
   RELAYPASSWORD: '{{ .P "relay_password" }}'
   OUTBOUND_TLS_LEVEL: "encrypt"
 
 services:
-  resolver:
-    image: ghcr.io/mailu/unbound:2.0.38
-    restart: unless-stopped
-    labels:
-      opsbox.managed: "true"
-    environment: *mailu-env
-    networks:
-      default:
-        ipv4_address: '{{ .P "resolver_ip" }}'
   front:
     image: ghcr.io/mailu/nginx:2.0.38
     container_name: opsbox-mail-front
@@ -46,7 +36,8 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     ports:
       - "25:25"
       - "465:465"
@@ -57,7 +48,6 @@ services:
     volumes:
       - caddy-data:/certs:ro
     depends_on:
-      - resolver
       - admin
       - webmail
       - smtp
@@ -68,13 +58,12 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     volumes:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/redis:/data'
 {{ else }}      - mail-redis:/data
 {{ end }}
-    depends_on:
-      - resolver
   imap:
     image: ghcr.io/mailu/dovecot:2.0.38
     restart: unless-stopped
@@ -82,13 +71,12 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     volumes:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/mail:/mail'
 {{ else }}      - mail-mail:/mail
 {{ end }}
-    depends_on:
-      - resolver
   smtp:
     image: ghcr.io/mailu/postfix:2.0.38
     restart: unless-stopped
@@ -96,13 +84,13 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     volumes:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/queue:/queue'
 {{ else }}      - mail-queue:/queue
 {{ end }}
     depends_on:
-      - resolver
       - imap
       - antispam
   antispam:
@@ -112,7 +100,8 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     volumes:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/filter:/var/lib/rspamd'
 {{ else }}      - mail-filter:/var/lib/rspamd
@@ -120,8 +109,6 @@ services:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/dkim:/dkim:ro'
 {{ else }}      - mail-dkim:/dkim:ro
 {{ end }}
-    depends_on:
-      - resolver
   admin:
     image: ghcr.io/mailu/admin:2.0.38
     restart: unless-stopped
@@ -129,7 +116,8 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     volumes:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/data:/data'
 {{ else }}      - mail-data:/data
@@ -138,7 +126,6 @@ services:
 {{ else }}      - mail-dkim:/dkim
 {{ end }}
     depends_on:
-      - resolver
       - redis
   webmail:
     image: ghcr.io/mailu/webmail:2.0.38
@@ -147,13 +134,13 @@ services:
       opsbox.managed: "true"
     environment: *mailu-env
     dns:
-      - '{{ .P "resolver_ip" }}'
+      - 1.1.1.1
+      - 9.9.9.9
     volumes:
 {{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/webmail:/data'
 {{ else }}      - mail-webmail:/data
 {{ end }}
     depends_on:
-      - resolver
       - imap
 
 volumes:

@@ -12,7 +12,9 @@ x-mailu-env: &mailu-env
   TLS_CERT_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/{{ .Domain }}/{{ .Domain }}.crt'
   TLS_KEYPAIR_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/{{ .Domain }}/{{ .Domain }}.key'
   ADMIN: "true"
+  WEB_ADMIN: "/admin"
   WEBMAIL: "roundcube"
+  WEB_WEBMAIL: "/webmail"
   WEBDAV: "none"
   ANTIVIRUS: "none"
   MESSAGE_SIZE_LIMIT: "52428800"

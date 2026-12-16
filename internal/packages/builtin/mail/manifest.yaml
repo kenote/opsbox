@@ -12,7 +12,7 @@ caddy_cert: true
 memory_mb: 2048
 health:
   type: http
-  path: /
+  path: /health
   timeout_seconds: 300
 post:
   - if command -v ufw >/dev/null 2>&1; then ufw allow 25/tcp; ufw allow 465/tcp; ufw allow 587/tcp; ufw allow 143/tcp; ufw allow 993/tcp; fi

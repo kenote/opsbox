@@ -107,6 +107,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `bitwarden` | Vaultwarden (Bitwarden-compatible vault); single container, needs a domain for HTTPS |
 | `rustdesk` | RustDesk ID/relay server (hbbs + hbbr), ports 21115-21119; no domain needed |
 | `webtop` | LinuxServer Webtop (XFCE) browser desktop over HTTPS; ~2 GB image, recommended 4 GB+ RAM |
+| `mail` | Mailu mail server (2.0.38): inbound SMTP/IMAP, Roundcube webmail, admin UI; outbound via your SMTP relay (for VPS with port 25 blocked); reuses the OpsBox Caddy certificate |
 | `frps` | frp reverse proxy server (snowdreamtech/frps); frpc connects on bindPort, dashboard is bound to 127.0.0.1 (SSH tunnel or domain) |
 | `frpc` | frp client (snowdreamtech/frpc); deploy on an internal host to expose local ports through frps |
 

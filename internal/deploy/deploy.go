@@ -239,6 +239,20 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 		if err := d.installSite(client, pkg, req.Domain, port, t); err != nil {
 			return err
 		}
+		// 依赖 Caddy 证书的应用（如邮件服务）：等证书签发后重启容器加载证书
+		if pkg.CaddyCert {
+			t.Log("等待 Caddy 为 " + req.Domain + " 签发证书…")
+			if err := waitCaddyCert(ctx, client, req.Domain, t, 240*time.Second); err != nil {
+				return err
+			}
+			t.Log("证书已签发，重启容器加载证书…")
+			if err := streamCmd(client, fmt.Sprintf("docker restart %s", shellQuote(container)), t); err != nil {
+				return fmt.Errorf("重启容器失败：%v", err)
+			}
+			if err := waitHealthy(ctx, client, container, port, pkg.Health, t); err != nil {
+				return err
+			}
+		}
 	} else if !pkg.NeedsDomain && !pkg.OptionalDomain {
 		t.Log("该应用无需域名，跳过 Caddy")
 	}
@@ -285,6 +299,30 @@ fi`, edge, edge+"/apps", remoteRoot+"/static", edge+"/Caddyfile", caddyfile, edg
 	}
 	t.Log("Caddy 已启动（host 网络，80/443，证书将自动申请）")
 	return nil
+}
+
+// waitCaddyCert 等待 Caddy 为域名签发证书（HTTP-01 通过后写入 /data/caddy/certificates）。
+func waitCaddyCert(ctx context.Context, c *ssh.Client, domain string, t *task.Task, timeout time.Duration) error {
+	info := gateway.Detect(c)
+	if info.Container == "" {
+		return errors.New("未找到运行中的 Caddy 容器，无法等待证书签发")
+	}
+	glob := fmt.Sprintf("/data/caddy/certificates/*/%s/%s.crt", domain, domain)
+	deadline := time.Now().Add(timeout)
+	for {
+		out := sshx.RunSoft(c, fmt.Sprintf("docker exec %s sh -c %s", shellQuote(info.Container), shellQuote("ls "+glob+" 2>/dev/null")))
+		if strings.TrimSpace(out) != "" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("等待 Caddy 为 %s 签发证书超时：请确认域名 DNS 已解析到本机，且 80/443 可从公网访问", domain)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
 }
 
 func (d *Deployer) installSite(c *ssh.Client, pkg *packages.Package, domain string, port int, t *task.Task) error {

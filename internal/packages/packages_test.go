@@ -1,8 +1,11 @@
 package packages
 
 import (
+	"os"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestAllBuiltin(t *testing.T) {
@@ -660,5 +663,65 @@ func TestFRPCRender(t *testing.T) {
 	}
 	if strings.Count(out, "[[proxies]]") != 3 {
 		t.Errorf("应生成 3 个代理块\n%s", out)
+	}
+}
+
+func TestMailRender(t *testing.T) {
+	p, err := Get("mail")
+	if err != nil {
+		t.Fatalf("找不到 mail 包: %v", err)
+	}
+	if !p.NeedsDomain || !p.CaddyCert || p.Container != "opsbox-mail-front" || p.Port != 8080 || p.Health.TimeoutSeconds != 300 {
+		t.Fatalf("mail 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Domain: "mail.example.com", Port: 8080, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"mail_domain": "example.com", "admin_password": "Adm1nPassw0rd", "secret_key": "sec-key-123",
+		"relay_host": "smtp.relay.example", "relay_port": "587", "relay_user": "relayuser", "relay_password": "relay-pass",
+		"subnet": "192.168.203.0/24",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 mail 失败: %v", err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("mail compose 不是合法 YAML: %v\n%s", err, out)
+	}
+	if outPath := os.Getenv("MAIL_RENDER_OUT"); outPath != "" {
+		_ = os.WriteFile(outPath, []byte(out), 0o644)
+	}
+	for _, want := range []string{
+		"image: ghcr.io/mailu/nginx:2.0.38",
+		"container_name: opsbox-mail-front",
+		"HOSTNAMES: 'mail.example.com'",
+		"DOMAIN: 'example.com'",
+		"TLS_FLAVOR: 'mail'",
+		"TLS_CERT_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/mail.example.com/mail.example.com.crt'",
+		"RELAYHOST: '[smtp.relay.example]:587'",
+		"RELAYPASSWORD: 'relay-pass'",
+		"127.0.0.1:8080:80",
+		"caddy-data:/certs:ro",
+		"name: opsbox-caddy-data",
+		"subnet: '192.168.203.0/24'",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("mail compose 缺少 %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "data_dir") || strings.Contains(out, "/mnt/data") {
+		t.Errorf("未填 data_dir 时不应出现宿主目录绑定\n%s", out)
+	}
+	// 带 data_dir 时改绑宿主目录
+	out2, err := p.Render(RenderCtx{Domain: "mx.example.com", Port: 8081, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"mail_domain": "example.com", "admin_password": "Adm1nPassw0rd", "secret_key": "sec-key-123",
+		"relay_host": "smtp.relay.example", "relay_port": "587", "relay_user": "relayuser", "relay_password": "relay-pass",
+		"subnet": "192.168.203.0/24", "data_dir": "/mnt/data/mail",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 mail(data_dir) 失败: %v", err)
+	}
+	for _, want := range []string{"/mnt/data/mail/mail:/mail", "/mnt/data/mail/data:/data", "/mnt/data/mail/dkim:/dkim", "/mnt/data/mail/webmail:/data"} {
+		if !strings.Contains(out2, want) {
+			t.Errorf("mail data_dir 渲染缺少 %q\n%s", want, out2)
+		}
 	}
 }

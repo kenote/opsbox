@@ -1,0 +1,139 @@
+x-mailu-env: &mailu-env
+  DOMAIN: '{{ .P "mail_domain" }}'
+  HOSTNAMES: '{{ .Domain }}'
+  POSTMASTER: "admin"
+  SECRET_KEY: '{{ .P "secret_key" }}'
+  SITENAME: "Mail"
+  INITIAL_ADMIN_ACCOUNT: "admin"
+  INITIAL_ADMIN_DOMAIN: '{{ .P "mail_domain" }}'
+  INITIAL_ADMIN_PW: '{{ .P "admin_password" }}'
+  INITIAL_ADMIN_MODE: "ifmissing"
+  TLS_FLAVOR: 'mail'
+  TLS_CERT_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/{{ .Domain }}/{{ .Domain }}.crt'
+  TLS_KEYPAIR_FILENAME: 'caddy/certificates/acme-v02.api.letsencrypt.org-directory/{{ .Domain }}/{{ .Domain }}.key'
+  ADMIN: "true"
+  WEBMAIL: "roundcube"
+  WEBDAV: "none"
+  ANTIVIRUS: "none"
+  MESSAGE_SIZE_LIMIT: "52428800"
+  DISABLE_STATISTICS: "True"
+  BIND_ADDRESS4: "0.0.0.0"
+  BIND_ADDRESS6: "::"
+  SUBNET: '{{ .P "subnet" }}'
+  RELAYHOST: '[{{ .P "relay_host" }}]:{{ .P "relay_port" }}'
+  RELAYUSER: '{{ .P "relay_user" }}'
+  RELAYPASSWORD: '{{ .P "relay_password" }}'
+  OUTBOUND_TLS_LEVEL: "encrypt"
+
+services:
+  front:
+    image: ghcr.io/mailu/nginx:2.0.38
+    container_name: opsbox-mail-front
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    ports:
+      - "25:25"
+      - "465:465"
+      - "587:587"
+      - "143:143"
+      - "993:993"
+      - "127.0.0.1:{{ .Port }}:80"
+    volumes:
+      - caddy-data:/certs:ro
+    depends_on:
+      - admin
+      - webmail
+      - smtp
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    volumes:
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/redis:/data"
+{{ else }}      - mail-redis:/data
+{{ end }}
+  imap:
+    image: ghcr.io/mailu/dovecot:2.0.38
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    volumes:
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/mail:/mail"
+{{ else }}      - mail-mail:/mail
+{{ end }}
+  smtp:
+    image: ghcr.io/mailu/postfix:2.0.38
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    volumes:
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/queue:/queue"
+{{ else }}      - mail-queue:/queue
+{{ end }}
+    depends_on:
+      - imap
+      - antispam
+  antispam:
+    image: ghcr.io/mailu/rspamd:2.0.38
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    volumes:
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/filter:/var/lib/rspamd"
+{{ else }}      - mail-filter:/var/lib/rspamd
+{{ end }}
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/dkim:/dkim:ro"
+{{ else }}      - mail-dkim:/dkim:ro
+{{ end }}
+  admin:
+    image: ghcr.io/mailu/admin:2.0.38
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    volumes:
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/data:/data"
+{{ else }}      - mail-data:/data
+{{ end }}
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/dkim:/dkim"
+{{ else }}      - mail-dkim:/dkim
+{{ end }}
+    depends_on:
+      - redis
+  webmail:
+    image: ghcr.io/mailu/webmail:2.0.38
+    restart: unless-stopped
+    labels:
+      opsbox.managed: "true"
+    environment: *mailu-env
+    volumes:
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/webmail:/data"
+{{ else }}      - mail-webmail:/data
+{{ end }}
+    depends_on:
+      - imap
+
+volumes:
+  mail-data:
+  mail-mail:
+  mail-queue:
+  mail-filter:
+  mail-dkim:
+  mail-redis:
+  mail-webmail:
+  caddy-data:
+    name: opsbox-caddy-data
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: '{{ .P "subnet" }}'

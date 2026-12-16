@@ -61,6 +61,7 @@ type Manifest struct {
 	DataOwner      string   `yaml:"data_owner" json:"dataOwner,omitempty"`
 	Registry       string   `yaml:"registry" json:"registry,omitempty"`
 	Post           []string `yaml:"post" json:"-"`
+	CaddyCert      bool     `yaml:"caddy_cert" json:"caddyCert,omitempty"` // 需要 Caddy 先签发证书，启动后等待证书并重启容器
 }
 
 type Package struct {

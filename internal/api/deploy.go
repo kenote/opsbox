@@ -132,7 +132,7 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	dir := req.Dir
 	if dir == "" {
-		dir = path.Join("/opt/opsbox/apps", pkg.Name)
+		dir = path.Join("/opt/opsbox/apps", pkg.DefaultDirName())
 	}
 	params, err := pkg.ResolveParams(req.Params)
 	if err != nil {

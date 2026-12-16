@@ -1640,7 +1640,7 @@ async function viewDeploy(pkgName, hostId) {
         <input id="fPort" type="number" value="${pkg.port}" min="1" max="65535">
         <div style="height:12px"></div>
         <label>部署目录（可选）</label>
-        <input id="fDir" placeholder="${esc('/opt/opsbox/apps/' + pkg.name)}">
+        <input id="fDir" placeholder="${esc('/opt/opsbox/apps/' + (pkg.dir || pkg.name))}">
         <div class="small muted" style="margin-top:4px">留空使用默认路径；自定义需绝对路径，不能是系统目录。</div>
         ${(pkg.needsDomain || pkg.optionalDomain) ? `<div style="margin-top:12px"><label><input type="checkbox" id="fSkip"> 跳过 Caddy（自己已有反向代理）</label></div>` : ''}
         <div id="fPassWrap" hidden style="margin-top:14px"><label>SSH Passphrase（该私钥带密码）</label>

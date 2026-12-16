@@ -142,7 +142,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	if err != nil {
 		return err
 	}
-	dir := path.Join(remoteRoot, "apps", pkg.Name)
+	dir := path.Join(remoteRoot, "apps", pkg.DefaultDirName())
 	if req.Dir != "" {
 		if err := ValidateDir(req.Dir); err != nil {
 			return err

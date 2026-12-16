@@ -1,4 +1,5 @@
 name: mail
+dir: mailu
 title: Mailu 邮件服务
 version: "2.0.38"
 category: 协作

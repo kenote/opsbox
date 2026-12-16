@@ -44,6 +44,7 @@ type Health struct {
 
 type Manifest struct {
 	Name           string   `yaml:"name" json:"name"`
+	Dir            string   `yaml:"dir" json:"dir,omitempty"` // 默认部署目录名（缺省=name）
 	Title          string   `yaml:"title" json:"title"`
 	Version        string   `yaml:"version" json:"version"`
 	Category       string   `yaml:"category" json:"category"`
@@ -70,6 +71,14 @@ type Package struct {
 	Files        map[string][]byte `json:"-"` // 随包附带的文件，部署时写入应用目录（如 seccomp.json）
 	ManifestYAML string            `json:"manifestYaml"`
 	Source       string            `json:"source"` // builtin | custom
+}
+
+// DefaultDirName 返回应用默认部署目录名（manifest.dir 或 name）。
+func (p *Package) DefaultDirName() string {
+	if p.Dir != "" {
+		return p.Dir
+	}
+	return p.Name
 }
 
 var (

@@ -1617,8 +1617,9 @@ async function viewDeploy(pkgName, hostId) {
     const help = p.help ? `<div class="small muted" style="margin-top:3px">${esc(pt(p.help))}</div>` : '';
     const def = p.secret ? '' : (p.default || '');
     const ph = p.secret ? (p.generate ? '留空自动生成' : '请输入') : (p.default || '');
+    const mustFill = p.required && !p.generate;
     return `<div class="full"><label>${esc(pt(p.label || p.key))}${p.required ? ' <span style="color:var(--bad)">*</span>' : ''}</label>
-      <input data-param="${esc(p.key)}" type="${p.secret ? 'password' : 'text'}" value="${esc(def)}" placeholder="${esc(ph)}" ${p.required ? 'required' : ''}>${help}</div>`;
+      <input data-param="${esc(p.key)}" type="${p.secret ? 'password' : 'text'}" value="${esc(def)}" placeholder="${esc(ph)}" ${mustFill ? 'required' : ''}>${help}</div>`;
   }).join('');
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">部署 ${esc(pt(pkg.title))}</h1>
@@ -1668,7 +1669,7 @@ async function viewDeploy(pkgName, hostId) {
     const params = {};
     $$('[data-param]').forEach((el) => { params[el.dataset.param] = el.value; });
     for (const p of pkg.params || []) {
-      if (p.required && !String(params[p.key] || '').trim()) { toast('请填写：' + (p.label || p.key), 'bad'); return; }
+      if (p.required && !p.generate && !String(params[p.key] || '').trim()) { toast('请填写：' + (p.label || p.key), 'bad'); return; }
     }
     if (!hostId2) { toast('先选择主机', 'bad'); return; }
     if (pkg.needsDomain && !domain && !skip) { toast('请填写域名，或勾选跳过 Caddy', 'bad'); return; }

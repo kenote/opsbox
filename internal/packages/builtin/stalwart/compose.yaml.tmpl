@@ -5,6 +5,8 @@ services:
     init: true
     restart: unless-stopped
     hostname: '{{ .Domain }}'
+    environment:
+      STALWART_PUBLIC_URL: 'https://{{ .Domain }}'
     labels:
       opsbox.managed: "true"
     ports:

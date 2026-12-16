@@ -1,0 +1,34 @@
+services:
+  stalwart:
+    image: stalwartlabs/stalwart:v1.3.0
+    container_name: opsbox-stalwart
+    init: true
+    restart: unless-stopped
+    hostname: '{{ .Domain }}'
+    labels:
+      opsbox.managed: "true"
+    ports:
+      - "25:25"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+      - "995:995"
+      - "4190:4190"
+      - "127.0.0.1:{{ .Port }}:8080"
+    volumes:
+      - caddy-data:/caddy:ro
+{{ if .P "data_dir" }}      - '{{ .P "data_dir" }}/etc:/etc/stalwart'
+      - '{{ .P "data_dir" }}/data:/var/lib/stalwart'
+{{ else }}      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+{{ end }}
+
+volumes:
+  stalwart-etc:
+  stalwart-data:
+  caddy-data:
+    name: opsbox-caddy-data
+
+networks:
+  default:
+    driver: bridge

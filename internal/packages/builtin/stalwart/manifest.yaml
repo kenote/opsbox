@@ -1,0 +1,22 @@
+name: stalwart
+dir: stalwart
+title: Stalwart 邮件服务
+version: "1.3.0"
+category: 协作
+description: Rust 编写的现代邮件服务器（SMTP/IMAP/POP3/JMAP，自带 Web 管理后台）。首次启动为初始化向导：从容器日志取临时管理员密码，打开 /admin 完成设置。80/443 由 OpsBox Caddy 占用，ACME 会自动失败，请在向导中关闭自动证书并改用 Caddy 证书（已只读挂载到 /caddy）。
+image: stalwartlabs/stalwart:v1.3.0
+container: opsbox-stalwart
+port: 8080
+needs_domain: true
+memory_mb: 1024
+health:
+  type: http
+  path: /admin
+  timeout_seconds: 180
+post:
+  - if command -v ufw >/dev/null 2>&1; then ufw allow 25/tcp; ufw allow 465/tcp; ufw allow 587/tcp; ufw allow 993/tcp; ufw allow 995/tcp; ufw allow 4190/tcp; fi
+params:
+  - key: data_dir
+    label: 数据目录（可选）
+    pattern: "^/.*"
+    help: 留空使用命名卷；填绝对路径（如 /mnt/data/stalwart）后，配置存 <目录>/etc、邮件数据存 <目录>/data

@@ -981,6 +981,7 @@
   "简体中文": "Simplified Chinese",
   "打开应用 ↗": "Open app ↗",
   "打开应用（SSH 隧道）": "Open app (SSH tunnel)",
+  "SSH 隧道": "SSH tunnel",
   "返回主机": "Back to host",
   "升级": "Upgrade",
   "回滚": "Rollback",

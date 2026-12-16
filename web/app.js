@@ -1726,11 +1726,12 @@ async function viewAppDetail(id) {
   const adopted = d.kind === 'adopted';
   const project = d.kind === 'project';
   const canOpen = !data.package || data.package.openApp !== false;
+  const tunnelBtn = canOpen && d.port > 0
+    ? `<button class="btn${d.domain ? ' ghost' : ''}" data-act="openTunnel" data-id="${d.id}">${d.domain ? 'SSH 隧道' : '打开应用（SSH 隧道）'}</button>`
+    : '';
   const openBtn = !canOpen ? '' : d.domain
-    ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>`
-    : (d.port > 0
-      ? `<button class="btn" data-act="openTunnel" data-id="${d.id}">打开应用（SSH 隧道）</button>`
-      : '');
+    ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>${tunnelBtn}`
+    : tunnelBtn;
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(pt(d.pkgTitle))}</h1>
       <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)}${d.version ? ' · ' + (d.version === 'latest' ? 'latest' : 'v' + esc(d.version)) : ''} · ${host ? esc(host.alias) : '主机已删除'}</div></div>

@@ -21,3 +21,4 @@ params:
 health:
   type: http
   path: /api/ping
+  domain_host: true

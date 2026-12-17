@@ -222,7 +222,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	if container == "" {
 		container = "opsbox-" + pkg.Name
 	}
-	if err := waitHealthy(ctx, client, container, port, pkg.Health, t); err != nil {
+	if err := waitHealthy(ctx, client, container, port, pkg.Health, t, req.Domain); err != nil {
 		return err
 	}
 
@@ -256,7 +256,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 			if err := streamCmd(client, fmt.Sprintf("docker restart %s", shellQuote(container)), t); err != nil {
 				return fmt.Errorf("重启容器失败：%v", err)
 			}
-			if err := waitHealthy(ctx, client, container, port, pkg.Health, t); err != nil {
+			if err := waitHealthy(ctx, client, container, port, pkg.Health, t, req.Domain); err != nil {
 				return err
 			}
 		}
@@ -362,7 +362,7 @@ func (d *Deployer) installSite(c *ssh.Client, pkg *packages.Package, domain stri
 	return nil
 }
 
-func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int, h packages.Health, t *task.Task) error {
+func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int, h packages.Health, t *task.Task, domain string) error {
 	t.Log("等待健康检查…")
 	timeout := h.TimeoutSeconds
 	if timeout <= 0 {
@@ -408,7 +408,11 @@ func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int,
 				t.Logf("容器 %s 运行中", container)
 				return nil
 			}
-			code := strings.TrimSpace(sshx.RunSoft(c, fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' -m 3 http://127.0.0.1:%d%s", port, h.Path)))
+			curl := fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' -m 3 http://127.0.0.1:%d%s", port, h.Path)
+			if h.DomainHost && domain != "" {
+				curl = fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' -m 3 -H %s -H 'X-Forwarded-Proto: https' http://127.0.0.1:%d%s", shellQuote("Host: "+domain), port, h.Path)
+			}
+			code := strings.TrimSpace(sshx.RunSoft(c, curl))
 			if n, err := strconv.Atoi(code); err == nil && ((n >= 200 && n < 400) || n == 401) {
 				t.Logf("健康检查通过（HTTP %d）", n)
 				return nil
@@ -686,7 +690,7 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 			if err != nil {
 				return err
 			}
-			return waitHealthy(context.Background(), client, pkg.Container, dep.Port, pkg.Health, t)
+			return waitHealthy(context.Background(), client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain)
 		}()
 		status, msg := "done", ""
 		if err != nil {
@@ -858,11 +862,11 @@ func (d *Deployer) upgradeRun(ctx context.Context, dep *store.Deployment, host *
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
 		return fmt.Errorf("启动失败：%v", err)
 	}
-	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); err != nil {
+	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); err != nil {
 		t.Log("升级后健康检查失败，正在恢复升级前的版本…")
 		if werr := writeRemote(client, composePath, cur, "600"); werr == nil {
 			if uerr := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); uerr == nil {
-				if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); herr != nil {
+				if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); herr != nil {
 					t.Logf("恢复失败：%v", herr)
 				} else {
 					t.Log("已恢复升级前版本")
@@ -950,12 +954,12 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
 		return fmt.Errorf("启动失败：%v", err)
 	}
-	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); err != nil {
+	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); err != nil {
 		if strings.TrimSpace(cur) != "" {
 			t.Log("回滚失败，正在恢复回滚前的版本…")
 			if werr := writeRemote(client, composePath, cur, "600"); werr == nil {
 				if uerr := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); uerr == nil {
-					if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t); herr != nil {
+					if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); herr != nil {
 						t.Logf("恢复失败：%v", herr)
 					} else {
 						t.Log("已恢复回滚前版本")

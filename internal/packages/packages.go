@@ -40,6 +40,7 @@ type Health struct {
 	Type           string `yaml:"type" json:"type"` // container | http
 	Path           string `yaml:"path" json:"path,omitempty"`
 	TimeoutSeconds int    `yaml:"timeout_seconds" json:"timeout_seconds,omitempty"` // 默认 150，范围 30-900
+	DomainHost     bool   `yaml:"domain_host" json:"domain_host,omitempty"`         // 用部署域名作 Host 头做健康检查（应用校验 Origin/Host 时需要）
 }
 
 type Manifest struct {

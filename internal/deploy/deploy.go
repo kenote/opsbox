@@ -282,7 +282,10 @@ func (d *Deployer) ensureCaddy(c *ssh.Client, t *task.Task) error {
 		return errors.New("80/443 已被其他服务占用（常见于 nginx/宝塔），请先停用它们，或部署时勾选「跳过 Caddy」手动配置")
 	}
 
-	email := d.Store.GetSetting(context.Background(), "caddy_email", "opsbox@localhost")
+	email := strings.TrimSpace(d.Store.GetSetting(context.Background(), "caddy_email", "opsbox@localhost"))
+	if email == "" {
+		email = "opsbox@localhost"
+	}
 	caddyfile := fmt.Sprintf("{\n\temail %s\n}\n\nimport /etc/caddy/apps/*.caddy\n", email)
 	t.Log("准备 Caddy 网关…")
 	ensure := fmt.Sprintf(`set -e
@@ -292,14 +295,16 @@ if [ -n "$mode" ] && [ "$mode" != "host" ]; then
   # 旧版本用 bridge 网络，127.0.0.1:端口 指向容器自身而不是宿主机，必须重建为 host 网络
   docker rm -f opsbox-caddy >/dev/null 2>&1 || true
 fi
-if ! docker inspect opsbox-caddy >/dev/null 2>&1; then
-  cat > %q <<'OPSBOX_EOF'
+cat > %q <<'OPSBOX_EOF'
 %s
 OPSBOX_EOF
+if ! docker inspect opsbox-caddy >/dev/null 2>&1; then
   docker run -d --name opsbox-caddy --restart unless-stopped --network host \
     -v %q:/etc/caddy/Caddyfile:ro -v %q:/etc/caddy/apps \
     -v %q:/opt/opsbox/static:ro \
     -v opsbox-caddy-data:/data -v opsbox-caddy-config:/config caddy:2.8
+elif [ "$(docker inspect -f '{{.State.Status}}' opsbox-caddy 2>/dev/null)" != "running" ]; then
+  docker restart opsbox-caddy >/dev/null 2>&1 || true
 fi`, edge, edge+"/apps", remoteRoot+"/static", edge+"/Caddyfile", caddyfile, edge+"/Caddyfile", edge+"/apps", remoteRoot+"/static")
 	if err := streamCmd(c, ensure, t); err != nil {
 		return fmt.Errorf("启动 Caddy 失败：%v", err)

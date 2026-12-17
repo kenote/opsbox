@@ -4295,7 +4295,6 @@ async function viewProjectConfig(id) {
 async function openTunnelApp(depId) {
   const data = await api('/deployments/' + depId);
   const d = data.deployment;
-  if (d.domain) { window.open('https://' + d.domain + '/', '_blank'); return; }
   let host = S.hosts.find((h) => h.id === d.hostId) || null;
   if (!host) host = await api('/hosts/' + d.hostId).catch(() => null);
   let pp = '';

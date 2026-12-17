@@ -34,9 +34,8 @@ params:
     generate: true
     help: 留空自动生成
   - key: relay_host
-    label: 中继 SMTP 主机
-    required: true
-    help: 如 smtp.example.com（不要带协议和端口）；发信全部经由该中继
+    label: 中继 SMTP 主机（可选）
+    help: 留空 = 直接投递（需 VPS 出站 25 端口可用）；填写如 smtp.example.com（不要带协议和端口）
   - key: relay_port
     label: 中继 SMTP 端口
     default: "587"
@@ -44,13 +43,11 @@ params:
     help: 推荐 587（STARTTLS）；不支持 465（隐式 TLS）
   - key: relay_user
     label: 中继用户名
-    required: true
-    help: 中继服务商提供的 SMTP 用户名 / API Key ID
+    help: 中继服务商提供的 SMTP 用户名 / API Key ID；不用中继时留空
   - key: relay_password
     label: 中继密码 / Token
-    required: true
     secret: true
-    help: 中继服务商提供的 SMTP 密码 / API Key
+    help: 中继服务商提供的 SMTP 密码 / API Key；不用中继时留空
   - key: subnet
     label: 内部网段
     default: 192.168.203.0/24

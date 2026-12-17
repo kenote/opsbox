@@ -22,9 +22,11 @@ x-mailu-env: &mailu-env
   BIND_ADDRESS4: "0.0.0.0"
   BIND_ADDRESS6: "::"
   SUBNET: '{{ .P "subnet" }}'
+{{- if .P "relay_host" }}
   RELAYHOST: '[{{ .P "relay_host" }}]:{{ .P "relay_port" }}'
   RELAYUSER: '{{ .P "relay_user" }}'
   RELAYPASSWORD: '{{ .P "relay_password" }}'
+{{- end }}
   OUTBOUND_TLS_LEVEL: "encrypt"
 
 services:

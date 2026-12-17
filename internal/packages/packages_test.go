@@ -726,6 +726,23 @@ func TestMailRender(t *testing.T) {
 	}
 }
 
+func TestMailRenderNoRelay(t *testing.T) {
+	p, err := Get("mail")
+	if err != nil {
+		t.Fatalf("找不到 mail 包: %v", err)
+	}
+	out, err := p.Render(RenderCtx{Domain: "mx.example.com", Port: 8081, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"mail_domain": "example.com", "admin_password": "Adm1nPassw0rd", "secret_key": "sec-key-123",
+		"subnet": "192.168.203.0/24",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 mail(无中继) 失败: %v", err)
+	}
+	if strings.Contains(out, "RELAYHOST") || strings.Contains(out, "RELAYUSER") || strings.Contains(out, "RELAYPASSWORD") {
+		t.Errorf("未填中继时不应渲染 RELAY* 变量\n%s", out)
+	}
+}
+
 func TestStalwartRender(t *testing.T) {
 	p, err := Get("stalwart")
 	if err != nil {

@@ -108,7 +108,6 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `rustdesk` | RustDesk ID/relay server (hbbs + hbbr), ports 21115-21119; no domain needed |
 | `webtop` | LinuxServer Webtop (XFCE) browser desktop over HTTPS; ~2 GB image, recommended 4 GB+ RAM |
 | `mail` | Mailu mail server (2.0.38): inbound SMTP/IMAP, Roundcube webmail, admin UI; outbound via your SMTP relay (for VPS with port 25 blocked); reuses the OpsBox Caddy certificate |
-| `stalwart` | Stalwart mail server (v1.3.0): SMTP/IMAP/POP3/JMAP with web admin and setup wizard; first start prints a temporary admin password in logs; reuses the OpsBox Caddy certificate (read-only at `/caddy`) |
 | `frps` | frp reverse proxy server (snowdreamtech/frps); frpc connects on bindPort, dashboard is bound to 127.0.0.1 (SSH tunnel or domain) |
 | `frpc` | frp client (snowdreamtech/frpc); deploy on an internal host to expose local ports through frps |
 

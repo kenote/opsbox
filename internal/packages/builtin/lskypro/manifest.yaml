@@ -37,8 +37,10 @@ post:
   - |-
     docker exec opsbox-lskypro-db sh -c 'for i in $(seq 1 300); do mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
   - |-
-    docker exec opsbox-lskypro php artisan lsky:install --connection=mysql --host=lskypro-db --port=3306 --database=lskypro --username=lskypro --password='{{ .P "db_password" }}'
+    docker exec -u www-data opsbox-lskypro php artisan lsky:install --connection=mysql --host=lskypro-db --port=3306 --database=lskypro --username=lskypro --password='{{ .P "db_password" }}'
   - |-
-    docker exec opsbox-lskypro php artisan key:generate --force
+    docker exec -u www-data opsbox-lskypro php artisan key:generate --force
   - |-
-    docker exec opsbox-lskypro php artisan tinker --execute='$u = new \App\Models\User(["name" => "超级管理员", "email" => "{{ .P "admin_email" }}", "password" => \Illuminate\Support\Facades\Hash::make("{{ .P "admin_password" }}"), "registered_ip" => "127.0.0.1"]); $u->group_id = \App\Models\Group::query()->first()->id; $u->is_adminer = true; $u->status = 1; $u->email_verified_at = date("Y-m-d H:i:s"); $u->save(); \App\Models\Strategy::query()->update(["configs->url" => "{{ if .Domain }}https://{{ .Domain }}{{ else }}http://{{ .Host }}:{{ .Port }}{{ end }}/i"]);'
+    docker exec -u www-data opsbox-lskypro php artisan tinker --execute='$u = new \App\Models\User(["name" => "超级管理员", "email" => "{{ .P "admin_email" }}", "password" => \Illuminate\Support\Facades\Hash::make("{{ .P "admin_password" }}"), "registered_ip" => "127.0.0.1"]); $u->group_id = \App\Models\Group::query()->first()->id; $u->is_adminer = true; $u->status = 1; $u->email_verified_at = date("Y-m-d H:i:s"); $u->save(); \App\Models\Strategy::query()->update(["configs->url" => "{{ if .Domain }}https://{{ .Domain }}{{ else }}http://{{ .Host }}:{{ .Port }}{{ end }}/i"]);'
+  - |-
+    docker exec opsbox-lskypro chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache

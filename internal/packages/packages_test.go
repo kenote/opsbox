@@ -850,3 +850,61 @@ func TestWordPressRender(t *testing.T) {
 		}
 	}
 }
+
+func TestLskyProRender(t *testing.T) {
+	p, err := Get("lskypro")
+	if err != nil {
+		t.Fatalf("找不到 lskypro 包: %v", err)
+	}
+	if p.Container != "opsbox-lskypro" || p.Port != 7791 || p.Health.Type != "http" {
+		t.Fatalf("lskypro 元数据错误: %+v", p)
+	}
+	params, err := p.ResolveParams(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["db_password"] == "" || params["admin_password"] == "" {
+		t.Fatal("db_password/admin_password 应自动生成")
+	}
+	if params["admin_email"] != "admin@example.com" {
+		t.Errorf("admin_email 默认值错误: %q", params["admin_email"])
+	}
+	if _, err := p.ResolveParams(map[string]string{"admin_email": "not-an-email"}); err == nil {
+		t.Error("非法 admin_email 应校验失败")
+	}
+	out, err := p.Render(RenderCtx{Domain: "img.example.com", Port: 7791, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: params})
+	if err != nil {
+		t.Fatalf("渲染 lskypro 失败: %v", err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("lskypro compose 不是合法 YAML: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"image: dko0/lsky-pro:2.1",
+		"image: mysql:8.0",
+		"container_name: opsbox-lskypro",
+		"container_name: opsbox-lskypro-db",
+		"127.0.0.1:7791:80",
+		"lsky-data:/var/www/html",
+		"lsky-db:/var/lib/mysql",
+		`MYSQL_ROOT_PASSWORD: "` + params["db_password"] + `"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lskypro compose 缺少 %q\n%s", want, out)
+		}
+	}
+	joined := strings.Join(p.Post, "\n")
+	for _, want := range []string{"lsky:install", "key:generate", "is_adminer", "configs->url"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("lskypro post 缺少 %q", want)
+		}
+	}
+	out2, err := p.Render(RenderCtx{Domain: "", Port: 7792, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"db_password": "pw", "data_dir": "/mnt/data/lsky"}})
+	if err != nil {
+		t.Fatalf("渲染 lskypro(data_dir) 失败: %v", err)
+	}
+	if !strings.Contains(out2, "\"/mnt/data/lsky/html:/var/www/html\"") || !strings.Contains(out2, "\"/mnt/data/lsky/mysql:/var/lib/mysql\"") {
+		t.Errorf("lskypro data_dir 未正确挂载:\n%s", out2)
+	}
+}

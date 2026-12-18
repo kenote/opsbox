@@ -1,0 +1,44 @@
+name: lskypro
+title: Lsky Pro
+version: "2.1"
+category: 图床
+description: 兰空图床开源版 2.1：多用户、相册管理、API Token、水印与本地/多云存储；内置 MySQL，适合个人或小团队图片托管。
+image: dko0/lsky-pro:2.1
+container: opsbox-lskypro
+port: 7791
+needs_domain: false
+optional_domain: true
+memory_mb: 1024
+params:
+  - key: admin_email
+    label: 管理员邮箱
+    default: admin@example.com
+    help: 登录图床后台的管理员邮箱
+    pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+  - key: admin_password
+    label: 管理员密码
+    secret: true
+    generate: true
+    help: 自动生成，部署完成后可在应用详情「查看参数」里查看
+  - key: db_password
+    label: 数据库密码
+    secret: true
+    generate: true
+    help: 自动生成，应用与内置 MySQL 之间的连接密码
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/lskypro）把站点文件与数据库放到该目录
+    pattern: ^/.*
+health:
+  type: http
+  path: /
+  timeout_seconds: 180
+post:
+  - |-
+    docker exec opsbox-lskypro-db sh -c 'for i in $(seq 1 60); do mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
+  - |-
+    docker exec opsbox-lskypro php artisan lsky:install --connection=mysql --host=lskypro-db --port=3306 --database=lskypro --username=lskypro --password='{{ .P "db_password" }}'
+  - |-
+    docker exec opsbox-lskypro php artisan key:generate --force
+  - |-
+    docker exec opsbox-lskypro php artisan tinker --execute='$u = new \App\Models\User(["name" => "超级管理员", "email" => "{{ .P "admin_email" }}", "password" => \Illuminate\Support\Facades\Hash::make("{{ .P "admin_password" }}"), "registered_ip" => "127.0.0.1"]); $u->group_id = \App\Models\Group::query()->first()->id; $u->is_adminer = true; $u->status = 1; $u->email_verified_at = date("Y-m-d H:i:s"); $u->save(); \App\Models\Strategy::query()->update(["configs->url" => "{{ if .Domain }}https://{{ .Domain }}{{ else }}http://{{ .Host }}:{{ .Port }}{{ end }}/i"]);'

@@ -16,6 +16,7 @@ services:
       GITEA__server__PROTOCOL: http
       GITEA__security__INSTALL_LOCK: "true"
       GITEA__security__SECRET_KEY: '{{ .P "secret_key" }}'
+      GITEA__service__DISABLE_REGISTRATION: '{{ if eq (.P "disable_registration") "false" }}false{{ else }}true{{ end }}'
     ports:
       - '{{ if .Domain }}127.0.0.1{{ else }}0.0.0.0{{ end }}:{{ .Port }}:3000'
       - '0.0.0.0:{{ .P "ssh_port" }}:22'

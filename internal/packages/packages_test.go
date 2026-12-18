@@ -52,6 +52,7 @@ func TestGiteaRenderAndDefaults(t *testing.T) {
 		`127.0.0.1:3000:3000`,
 		`0.0.0.0:2222:22`,
 		`GITEA__security__SECRET_KEY: '` + params["secret_key"] + `'`,
+		`GITEA__service__DISABLE_REGISTRATION: 'true'`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("渲染结果缺少 %q\n%s", want, out)
@@ -742,4 +743,3 @@ func TestMailRenderNoRelay(t *testing.T) {
 		t.Errorf("未填中继时不应渲染 RELAY* 变量\n%s", out)
 	}
 }
-

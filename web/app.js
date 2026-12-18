@@ -1460,6 +1460,7 @@ async function viewApps() {
   const colors = { gitea: '#3a7d5c', wireguard: '#88171a', 'hermes-agent': '#c96442', shiqu: '#8b5e34' };
   const pkgView = S.pkgView === 'list' ? 'list' : 'grid';
   const pkgIcon = (p) => `<div class="pkg-icon" style="background:${colors[p.name] || '#5b6b85'}">${esc(p.title.slice(0, 1))}</div>`;
+  const pkgVer = (v) => /^\d/.test(String(v || '')) ? 'v' + v : String(v || '');
   const pkgActions = (p, sm) => `<button class="btn ${sm ? 'sm ' : ''}pri" data-act="deployPkg" data-pkg="${p.name}" ${hosts.length ? '' : 'disabled'}>部署到 VPS</button>
         <button class="btn sm ghost" data-act="editPkg" data-pkg="${p.name}">编辑</button>
         <button class="btn sm ghost" data-act="exportPkg" data-pkg="${p.name}">导出</button>
@@ -1472,7 +1473,7 @@ async function viewApps() {
         ${p.memoryMb ? `<span class="badge">约 ${p.memoryMb} MB 内存</span>` : ''}
         <span class="badge">端口 ${p.port}</span></div>
       <div class="foot"><button class="btn pri" data-act="deployPkg" data-pkg="${p.name}" ${hosts.length ? '' : 'disabled'}>部署到 VPS</button>
-        <span class="ver">v${esc(p.version)}</span></div>
+        <span class="ver">${esc(pkgVer(p.version))}</span></div>
       <div class="row gap6 pkg-tools" style="margin-top:10px">
         <button class="btn sm ghost" data-act="editPkg" data-pkg="${p.name}">编辑</button>
         <button class="btn sm ghost" data-act="exportPkg" data-pkg="${p.name}">导出</button>
@@ -1480,7 +1481,7 @@ async function viewApps() {
       </div>
     </div>`).join('');
   const pkgRows = pkgs.map((p) => `<tr>
-      <td><div class="pkg-top">${pkgIcon(p)}<div><b>${esc(p.title)}</b><div class="cat">${esc(p.category || '应用')} · v${esc(p.version)}</div></div></div></td>
+      <td class="pkg-name-cell"><div class="pkg-top">${pkgIcon(p)}<div><b>${esc(p.title)}</b><div class="cat">${esc(p.category || '应用')} · ${esc(pkgVer(p.version))}</div></div></div></td>
       <td class="small muted pkg-desc">${esc(p.description || '')}</td>
       <td class="small" style="white-space:nowrap">${p.needsDomain ? '需要域名' : '纯后端'}${p.memoryMb ? ` · 约 ${p.memoryMb} MB` : ''} · 端口 ${p.port}</td>
       <td class="td-actions"><button class="btn sm pri" data-act="deployPkg" data-pkg="${p.name}" ${hosts.length ? '' : 'disabled'}>部署到 VPS</button>
@@ -1500,7 +1501,7 @@ async function viewApps() {
     </tr>`;
   }).join('');
   const pkgPane = `${noHostsHint('部署应用')}${pkgView === 'list'
-    ? `<div class="card"><table><thead><tr><th>应用</th><th>描述</th><th>规格</th><th class="th-actions">操作</th></tr></thead><tbody>${pkgRows}</tbody></table></div>`
+    ? `<div class="card"><table class="pkg-list-table"><thead><tr><th>应用</th><th>描述</th><th>规格</th><th class="th-actions">操作</th></tr></thead><tbody>${pkgRows}</tbody></table></div>`
     : `<div class="pkg-grid">${cards}</div>`}`;
   const hostOpts = hosts.map((h) => `<option value="${h.id}" ${hostFilter === h.id ? 'selected' : ''}>${esc(h.alias)}</option>`).join('');
   const depPane = `<div class="card">

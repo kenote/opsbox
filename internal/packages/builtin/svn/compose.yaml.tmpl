@@ -4,9 +4,17 @@ services:
     container_name: {{ .Container }}
     restart: unless-stopped
     ports:
-      - "{{ .Port }}:3690"
+      - "{{ .Port }}:80"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /var/svn/repos/conf
+        if [ ! -f /var/svn/repos/conf/httpd-svn.conf ]; then
+          sed 's#SVNPath /var/svn/repos#SVNParentPath /var/svn/repos#' /usr/local/httpd/conf/httpd-svn.conf > /var/svn/repos/conf/httpd-svn.conf
+        fi
+        exec /usr/local/httpd/bin/httpd -DFOREGROUND
     volumes:
-      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/var/opt/svn"{{ else }}svn-data:/var/opt/svn{{ end }}
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/var/svn"{{ else }}svn-data:/var/svn{{ end }}
     labels:
       opsbox.managed: "true"
 

@@ -4564,7 +4564,7 @@ async function svnUsersDialog(id) {
       </div>
       <div id="svnRows">${state.users.map(rowHtml).join('')}</div>
       <button class="btn sm" id="svnAdd">＋ 添加用户</button>
-      <div class="hint small muted" style="margin-top:8px">保存后立即生效，svnserve 每次认证都会重新读取用户文件。每个仓库的用户独立管理。</div>`;
+      <div class="hint small muted" style="margin-top:8px"><span>访问地址：</span><code>http://${esc(host && host.ip ? host.ip : '服务器IP')}:${esc(String(dep.port || '8080'))}/repos/${esc(state.repo)}/</code> <span>保存后立即生效；用户为全局账号，对所有仓库生效。</span></div>`;
     mask.querySelector('#svnRepo').onchange = (ev) => load(ev.target.value);
     mask.querySelector('#svnAdd').onclick = () => mask.querySelector('#svnRows').insertAdjacentHTML('beforeend', rowHtml({}));
     mask.querySelector('#svnRows').addEventListener('click', (ev) => {
@@ -4575,14 +4575,14 @@ async function svnUsersDialog(id) {
       const name = await askModal({ title: '新建仓库', label: '仓库名', placeholder: '例如 project', okText: '创建' });
       if (!name || !name.trim()) return;
       try {
-        await api('/deployments/' + id + '/svn/repos', { method: 'POST', body: { name: name.trim(), from: state.repo, passphrase: pp } });
+        await api('/deployments/' + id + '/svn/repos', { method: 'POST', body: { name: name.trim(), passphrase: pp } });
         toast('仓库已创建');
         await load(name.trim());
       } catch (e) { toast(e.message, 'bad'); }
     };
     mask.querySelector('#svnDelRepo').onclick = async () => {
       const repo = state.repo;
-      const ok = await confirmModal('删除仓库', `确定删除仓库 ${repo}？仓库内所有版本历史与用户配置都会永久删除。`, '删除', true);
+      const ok = await confirmModal('删除仓库', `确定删除仓库 ${repo}？仓库内所有版本历史都会永久删除。`, '删除', true);
       if (!ok) return;
       try {
         await api('/deployments/' + id + '/svn/repos?name=' + encodeURIComponent(repo) + '&passphrase=' + encodeURIComponent(pp), { method: 'DELETE' });

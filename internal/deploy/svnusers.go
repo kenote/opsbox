@@ -2,6 +2,8 @@ package deploy
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
@@ -64,7 +66,7 @@ func (d *Deployer) SVNRepos(ctx context.Context, depID, passphrase string) ([]st
 }
 
 func (d *Deployer) svnReposOn(client *ssh.Client) ([]string, error) {
-	out, err := sshx.Run(client, `docker exec opsbox-svn sh -c 'for d in /var/opt/svn/*/; do [ -f "$d/conf/svnserve.conf" ] && basename "$d"; done'`)
+	out, err := sshx.Run(client, `docker exec opsbox-svn sh -c 'for d in /var/svn/repos/*/; do [ -f "$d/format" ] && basename "$d"; done'`)
 	if err != nil {
 		return nil, fmt.Errorf("读取仓库列表失败：%s", friendly(err))
 	}
@@ -72,7 +74,7 @@ func (d *Deployer) svnReposOn(client *ssh.Client) ([]string, error) {
 	seen := map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
 		name := strings.TrimSpace(line)
-		if name == "" || !svnRepoRe.MatchString(name) || seen[name] {
+		if name == "" || name == "conf" || !svnRepoRe.MatchString(name) || seen[name] {
 			continue
 		}
 		seen[name] = true
@@ -82,77 +84,63 @@ func (d *Deployer) svnReposOn(client *ssh.Client) ([]string, error) {
 	return repos, nil
 }
 
-// SVNUsers 读取指定仓库配置里的用户列表（密码仅内部使用）。
+// SVNUsers 读取全局 .htpasswd 里的用户列表（密码仅以哈希保存，不返回）。
 func (d *Deployer) SVNUsers(ctx context.Context, depID, repo, passphrase string) ([]SVNUser, error) {
-	if repo == "" {
-		repo = "repo"
-	}
-	if !svnRepoRe.MatchString(repo) {
-		return nil, errors.New("仓库名不合法")
-	}
 	_, _, client, err := d.svnClient(ctx, depID, passphrase)
 	if err != nil {
 		return nil, err
 	}
 	defer client.Close()
-	out, err := sshx.Run(client, `docker exec opsbox-svn cat /var/opt/svn/`+repo+`/conf/passwd`)
+	out, err := sshx.Run(client, `docker exec opsbox-svn cat /var/svn/repos/conf/.htpasswd`)
 	if err != nil {
 		return nil, fmt.Errorf("读取 SVN 用户失败：%s", friendly(err))
 	}
-	return parseSVNPasswd(out), nil
+	return parseSVNHtpasswd(out), nil
 }
 
-func parseSVNPasswd(passwd string) []SVNUser {
+func parseSVNHtpasswd(content string) []SVNUser {
 	users := []SVNUser{}
 	seen := map[string]bool{}
-	for _, line := range strings.Split(passwd, "\n") {
+	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "[") {
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
-		k, v, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		name := strings.TrimSpace(k)
-		if name == "" || !svnUserRe.MatchString(name) || seen[name] {
+		name, _, ok := strings.Cut(line, ":")
+		name = strings.TrimSpace(name)
+		if !ok || name == "" || !svnUserRe.MatchString(name) || seen[name] {
 			continue
 		}
 		seen[name] = true
-		users = append(users, SVNUser{Username: name, Password: strings.TrimSpace(v)})
+		users = append(users, SVNUser{Username: name})
 	}
 	return users
 }
 
-func svnPasswdContent(users []SVNUser) string {
-	var b strings.Builder
-	b.WriteString("[users]\n")
-	for _, u := range users {
-		b.WriteString(u.Username + " = " + u.Password + "\n")
-	}
-	return b.String()
+// svnHash 生成 Apache mod_authn_file 支持的 {SHA} 密码哈希。
+func svnHash(pw string) string {
+	sum := sha1.Sum([]byte(pw))
+	return "{SHA}" + base64.StdEncoding.EncodeToString(sum[:])
 }
 
-// SaveSVNUsers 覆盖写入仓库的 passwd 文件；密码留空的已有用户保持原密码。
+// SaveSVNUsers 覆盖写入全局 htpasswd；密码留空的已有用户保持原密码。
 func (d *Deployer) SaveSVNUsers(ctx context.Context, depID, repo string, users []SVNUser, passphrase string) error {
-	if repo == "" {
-		repo = "repo"
-	}
-	if !svnRepoRe.MatchString(repo) {
-		return errors.New("仓库名不合法")
-	}
 	_, _, client, err := d.svnClient(ctx, depID, passphrase)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	out, err := sshx.Run(client, `docker exec opsbox-svn cat /var/opt/svn/`+repo+`/conf/passwd`)
-	if err != nil {
-		return fmt.Errorf("读取现有 SVN 用户失败：%s", friendly(err))
-	}
 	old := map[string]string{}
-	for _, u := range parseSVNPasswd(out) {
-		old[u.Username] = u.Password
+	if out, err := sshx.Run(client, `docker exec opsbox-svn cat /var/svn/repos/conf/.htpasswd`); err == nil {
+		for _, line := range strings.Split(out, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			if name, hash, ok := strings.Cut(line, ":"); ok {
+				old[strings.TrimSpace(name)] = strings.TrimSpace(hash)
+			}
+		}
 	}
 	seen := map[string]bool{}
 	clean := make([]SVNUser, 0, len(users))
@@ -170,72 +158,69 @@ func (d *Deployer) SaveSVNUsers(ctx context.Context, depID, repo string, users [
 		seen[name] = true
 		pw := strings.TrimSpace(u.Password)
 		if pw == "" {
-			pw = old[name]
-			if pw == "" {
+			if old[name] == "" {
 				return fmt.Errorf("用户 %q 需要设置密码", name)
 			}
+			clean = append(clean, SVNUser{Username: name, Password: "KEEP"})
+			continue
 		}
 		if !svnPassRe.MatchString(pw) {
 			return fmt.Errorf("用户 %q 的密码需为 6-64 位字母/数字/._-", name)
 		}
-		clean = append(clean, SVNUser{Username: name, Password: pw})
+		clean = append(clean, SVNUser{Username: name, Password: svnHash(pw)})
 	}
 	if len(clean) == 0 {
 		return errors.New("至少保留一个 SVN 用户（禁止匿名访问）")
 	}
-	content := svnPasswdContent(clean)
-	cmd := `docker exec -i opsbox-svn sh -c 'cat > /var/opt/svn/` + repo + `/conf/passwd' <<'OPSBOX_SVN_EOF'
-` + content + `OPSBOX_SVN_EOF`
+	var b strings.Builder
+	for _, u := range clean {
+		hash := u.Password
+		if hash == "KEEP" {
+			hash = old[u.Username]
+		}
+		b.WriteString(u.Username + ":" + hash + "\n")
+	}
+	cmd := `docker exec -i opsbox-svn sh -c 'cat > /var/svn/repos/conf/.htpasswd && chmod 644 /var/svn/repos/conf/.htpasswd && chown 33:33 /var/svn/repos/conf/.htpasswd' <<'OPSBOX_SVN_EOF'
+` + b.String() + `OPSBOX_SVN_EOF`
 	if _, err := sshx.Run(client, cmd); err != nil {
 		return fmt.Errorf("写入 SVN 用户失败：%s", friendly(err))
 	}
 	return nil
 }
 
-// CreateSVNRepo 新建仓库并套用标准配置（禁止匿名、密码认证），用户复制自 from 仓库（默认 repo）。
+// CreateSVNRepo 新建仓库（所有仓库共享全局用户，无需复制用户配置）。
 func (d *Deployer) CreateSVNRepo(ctx context.Context, depID, name, from, passphrase string) error {
+	if name == "conf" {
+		return errors.New("conf 是保留名称，请换一个仓库名")
+	}
 	if !svnRepoRe.MatchString(name) {
 		return errors.New("仓库名不合法（字母/数字开头，可含 . _ -，最长 64 位）")
-	}
-	if from == "" {
-		from = "repo"
-	}
-	if !svnRepoRe.MatchString(from) {
-		return errors.New("来源仓库不合法")
 	}
 	_, _, client, err := d.svnClient(ctx, depID, passphrase)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	exists, err := sshx.Run(client, `docker exec opsbox-svn test -d /var/opt/svn/`+name+` && echo yes || echo no`)
+	exists, err := sshx.Run(client, `docker exec opsbox-svn test -f /var/svn/repos/`+name+`/format && echo yes || echo no`)
 	if err != nil {
 		return fmt.Errorf("检查仓库失败：%s", friendly(err))
 	}
 	if strings.TrimSpace(exists) == "yes" {
 		return fmt.Errorf("仓库 %q 已存在", name)
 	}
-	cmd := `docker exec opsbox-svn sh -c 'svnadmin create /var/opt/svn/` + name + ` && cd /var/opt/svn/` + name + `/conf && sed -i -E "s/^#? ?anon-access = .*/anon-access = none/; s/^#? ?auth-access = .*/auth-access = write/; s/^#? ?password-db = .*/password-db = passwd/; s/^#? ?realm = .*/realm = OpsBox SVN/" svnserve.conf'`
+	cmd := `docker exec opsbox-svn sh -c '/usr/local/subversion/bin/svnadmin create /var/svn/repos/` + name + ` && chown -R 33:33 /var/svn/repos'`
 	if _, err := sshx.Run(client, cmd); err != nil {
 		return fmt.Errorf("创建仓库失败：%s", friendly(err))
-	}
-	passwd, err := sshx.Run(client, `docker exec opsbox-svn cat /var/opt/svn/`+from+`/conf/passwd`)
-	if err == nil && strings.Contains(passwd, "[users]") {
-		copyCmd := `docker exec -i opsbox-svn sh -c 'cat > /var/opt/svn/` + name + `/conf/passwd' <<'OPSBOX_SVN_EOF'
-` + passwd + `OPSBOX_SVN_EOF`
-		if _, err := sshx.Run(client, copyCmd); err != nil {
-			return fmt.Errorf("复制用户配置失败：%s", friendly(err))
-		}
 	}
 	return nil
 }
 
-// DeleteSVNRepo 删除仓库（不可恢复），默认仓库 repo 也允许删除。
+// DeleteSVNRepo 删除仓库（不可恢复），默认仓库 repo 也允许删除；用户为全局账号不受影响。
 func (d *Deployer) DeleteSVNRepo(ctx context.Context, depID, name, passphrase string) error {
-	if !svnRepoRe.MatchString(name) {
-		return errors.New("仓库名不合法")
+	if name == "conf" {
+		return errors.New("不能删除 conf 保留目录")
 	}
-	if name == "." || name == ".." {
+	if !svnRepoRe.MatchString(name) {
 		return errors.New("仓库名不合法")
 	}
 	_, _, client, err := d.svnClient(ctx, depID, passphrase)
@@ -243,7 +228,7 @@ func (d *Deployer) DeleteSVNRepo(ctx context.Context, depID, name, passphrase st
 		return err
 	}
 	defer client.Close()
-	if _, err := sshx.Run(client, `docker exec opsbox-svn rm -rf /var/opt/svn/`+name); err != nil {
+	if _, err := sshx.Run(client, `docker exec opsbox-svn rm -rf /var/svn/repos/`+name); err != nil {
 		return fmt.Errorf("删除仓库失败：%s", friendly(err))
 	}
 	return nil

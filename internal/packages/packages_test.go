@@ -914,7 +914,7 @@ func TestSVNRender(t *testing.T) {
 	if err != nil {
 		t.Fatalf("找不到 svn 包: %v", err)
 	}
-	if p.NeedsDomain || p.Container != "opsbox-svn" || p.Port != 3690 || p.Health.Type != "container" {
+	if p.NeedsDomain || p.Container != "opsbox-svn" || p.Port != 8080 || p.Health.Type != "http" || p.Health.Path != "/" {
 		t.Fatalf("svn 元数据错误: %+v", p)
 	}
 	params, err := p.ResolveParams(map[string]string{})
@@ -930,7 +930,7 @@ func TestSVNRender(t *testing.T) {
 	if _, err := p.ResolveParams(map[string]string{"svn_user": "bad user!"}); err == nil {
 		t.Error("非法 svn_user 应校验失败")
 	}
-	out, err := p.Render(RenderCtx{Domain: "", Port: 3690, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: params})
+	out, err := p.Render(RenderCtx{Domain: "", Port: 8080, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: params})
 	if err != nil {
 		t.Fatalf("渲染 svn 失败: %v", err)
 	}
@@ -939,26 +939,31 @@ func TestSVNRender(t *testing.T) {
 		t.Fatalf("svn compose 不是合法 YAML: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"image: garethflowers/svn-server:1.9.0",
+		"image: obslib/subversion:httpd_svn-1.14-1",
 		"container_name: opsbox-svn",
-		"\"3690:3690\"",
-		"svn-data:/var/opt/svn",
+		"\"8080:80\"",
+		"svn-data:/var/svn",
+		"SVNParentPath /var/svn/repos",
+		"exec /usr/local/httpd/bin/httpd -DFOREGROUND",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("svn compose 缺少 %q\n%s", want, out)
 		}
 	}
 	joined := strings.Join(p.Post, "\n")
-	for _, want := range []string{"svnadmin create /var/opt/svn/repo", "anon-access = none", "svn_password", "ufw allow"} {
-		if !strings.Contains(joined, want) && want != "svn_password" {
+	for _, want := range []string{"svnadmin create /var/svn/repos/repo", "htpasswd -b -c", "ufw allow"} {
+		if !strings.Contains(joined, want) {
 			t.Errorf("svn post 缺少 %q", want)
 		}
 	}
-	out2, err := p.Render(RenderCtx{Domain: "", Port: 3691, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"svn_password": "pw", "data_dir": "/mnt/data/svn"}})
+	if !strings.Contains(joined, `{{ .P "svn_password" }}`) {
+		t.Error("svn post 缺少默认用户密码模板")
+	}
+	out2, err := p.Render(RenderCtx{Domain: "", Port: 8081, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"svn_password": "pw123456", "data_dir": "/mnt/data/svn"}})
 	if err != nil {
 		t.Fatalf("渲染 svn(data_dir) 失败: %v", err)
 	}
-	if !strings.Contains(out2, "\"/mnt/data/svn:/var/opt/svn\"") || !strings.Contains(out2, "\"3691:3690\"") {
+	if !strings.Contains(out2, "\"/mnt/data/svn:/var/svn\"") || !strings.Contains(out2, "\"8081:80\"") {
 		t.Errorf("svn data_dir/ports 未正确渲染:\n%s", out2)
 	}
 }

@@ -1,19 +1,19 @@
 name: svn
 title: SVN 服务器
-version: "1.9.0"
+version: "1.14.5"
 category: 版本控制
-description: 轻量 Subversion（SVN）服务（svnserve）：TCP 3690，自动创建仓库 repo 并配置账号密码认证；用 svn://服务器:端口/repo 访问。
-image: garethflowers/svn-server:1.9.0
+description: Subversion（SVN）HTTP 服务（Apache httpd + mod_dav_svn）：http://服务器:端口/repos/仓库名 访问，Basic 认证；Web 管理仓库与用户。
+image: obslib/subversion:httpd_svn-1.14-1
 container: opsbox-svn
-port: 3690
+port: 8080
 needs_domain: false
 open_app: false
-memory_mb: 128
+memory_mb: 256
 params:
   - key: svn_user
     label: SVN 用户名
     default: "svn"
-    help: 客户端访问仓库时使用的用户名
+    help: 首次部署时创建的默认用户，之后可在应用详情「SVN 用户」里管理
     pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$
   - key: svn_password
     label: SVN 密码
@@ -23,14 +23,16 @@ params:
     pattern: ^[A-Za-z0-9._-]{6,64}$
   - key: data_dir
     label: 数据目录（可选）
-    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/svn）把仓库放到该目录
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/svn）把仓库和用户配置放到该目录
     pattern: ^/.*
 health:
-  type: container
+  type: http
+  path: /
 post:
-  - docker exec opsbox-svn sh -c 'test -d /var/opt/svn/repo || svnadmin create /var/opt/svn/repo'
-  - docker exec opsbox-svn sh -c 'cd /var/opt/svn/repo/conf && sed -i -E "s/^#? ?anon-access = .*/anon-access = none/; s/^#? ?auth-access = .*/auth-access = write/; s/^#? ?password-db = .*/password-db = passwd/; s/^#? ?realm = .*/realm = OpsBox SVN/" svnserve.conf'
+  - docker exec opsbox-svn sh -c 'mkdir -p /var/svn/repos/conf && chown -R 33:33 /var/svn'
+  - docker exec opsbox-svn sh -c 'test -d /var/svn/repos/repo || /usr/local/subversion/bin/svnadmin create /var/svn/repos/repo'
+  - docker exec opsbox-svn sh -c 'chown -R 33:33 /var/svn'
   - |-
-    docker exec opsbox-svn sh -c 'grep -q "^{{ .P "svn_user" }} = " /var/opt/svn/repo/conf/passwd || printf "%s = %s\n" "{{ .P "svn_user" }}" "{{ .P "svn_password" }}" >> /var/opt/svn/repo/conf/passwd'
+    docker exec opsbox-svn sh -c 'if [ ! -s /var/svn/repos/conf/.htpasswd ]; then /usr/local/httpd/bin/htpasswd -b -c /var/svn/repos/conf/.htpasswd "{{ .P "svn_user" }}" "{{ .P "svn_password" }}"; chmod 644 /var/svn/repos/conf/.htpasswd; fi'
   - |-
     ufw status 2>/dev/null | grep -q "Status: active" && ufw allow {{ .Port }}/tcp || true

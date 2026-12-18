@@ -1735,7 +1735,7 @@ async function viewDeploy(pkgName, hostId) {
     const params = {};
     $$('[data-param]').forEach((el) => { params[el.dataset.param] = el.value; });
     for (const p of pkg.params || []) {
-      if (p.required && !p.generate && !String(params[p.key] || '').trim()) { toast('请填写：' + (p.label || p.key), 'bad'); return; }
+      if (p.required && !p.generate && !String(params[p.key] || '').trim()) { toast('请填写：' + pt(p.label || p.key), 'bad'); return; }
     }
     if (!hostId2) { toast('先选择主机', 'bad'); return; }
     if (pkg.needsDomain && !domain && !skip) { toast('请填写域名，或勾选跳过 Caddy', 'bad'); return; }
@@ -4430,9 +4430,9 @@ async function rustDeskInfoDialog(id) {
 // depParamsDialog 查看部署时保存的应用参数（含自动生成的密码/密钥）。
 async function depParamsDialog(id) {
   let data;
-  try { data = await api('/api/deployments/' + id + '/params'); } catch (e) { toast(e.message, 'bad'); return; }
+  try { data = await api('/deployments/' + id + '/params'); } catch (e) { toast(e.message, 'bad'); return; }
   const rows = (data.params || []).map((p) => `<tr>
-      <td>${esc(p.label || p.key)}<div class="small muted mono">${esc(p.key)}</div></td>
+      <td>${esc(pt(p.label || p.key))}<div class="small muted mono">${esc(p.key)}</div></td>
       <td class="mono small" style="word-break:break-all">${esc(p.value)} <span class="copy" data-copy="${esc(p.value)}">复制</span></td>
     </tr>`).join('');
   openModal({

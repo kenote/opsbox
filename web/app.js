@@ -1446,6 +1446,9 @@ async function adoptDialog() {
 }
 
 async function viewApps() {
+  if (S.pkgView !== 'list' && S.pkgView !== 'grid') {
+    try { S.pkgView = localStorage.getItem('opsbox.pkgView') || 'grid'; } catch (e) { S.pkgView = 'grid'; }
+  }
   const [pkgs, deps, hosts] = await Promise.all([api('/packages'), api('/deployments'), api('/hosts')]);
   S.packages = pkgs; S.deployments = deps; S.hosts = hosts;
   if (S.appsHost && !hosts.some((h) => h.id === S.appsHost)) S.appsHost = '';
@@ -1455,8 +1458,14 @@ async function viewApps() {
   setCrumb('<b>应用市场</b>');
   setTopActions('<button class="btn" data-act="adoptService">＋ 接管已有服务</button>');
   const colors = { gitea: '#3a7d5c', wireguard: '#88171a', 'hermes-agent': '#c96442', shiqu: '#8b5e34' };
+  const pkgView = S.pkgView === 'list' ? 'list' : 'grid';
+  const pkgIcon = (p) => `<div class="pkg-icon" style="background:${colors[p.name] || '#5b6b85'}">${esc(p.title.slice(0, 1))}</div>`;
+  const pkgActions = (p, sm) => `<button class="btn ${sm ? 'sm ' : ''}pri" data-act="deployPkg" data-pkg="${p.name}" ${hosts.length ? '' : 'disabled'}>部署到 VPS</button>
+        <button class="btn sm ghost" data-act="editPkg" data-pkg="${p.name}">编辑</button>
+        <button class="btn sm ghost" data-act="exportPkg" data-pkg="${p.name}">导出</button>
+        ${p.source === 'custom' ? `<button class="btn sm ghost danger" data-act="delPkg" data-pkg="${p.name}">删除</button>` : ''}`;
   const cards = pkgs.map((p) => `<div class="card pkg">
-      <div class="pkg-top"><div class="pkg-icon" style="background:${colors[p.name] || '#5b6b85'}">${esc(p.title.slice(0, 1))}</div>
+      <div class="pkg-top">${pkgIcon(p)}
         <div><h4>${esc(p.title)}</h4><div class="cat">${esc(p.category || '应用')}</div></div></div>
       <div class="desc">${esc(p.description || '')}</div>
       <div class="meta"><span class="badge">${p.needsDomain ? '需要域名' : '纯后端'}</span>
@@ -1464,12 +1473,21 @@ async function viewApps() {
         <span class="badge">端口 ${p.port}</span></div>
       <div class="foot"><button class="btn pri" data-act="deployPkg" data-pkg="${p.name}" ${hosts.length ? '' : 'disabled'}>部署到 VPS</button>
         <span class="ver">v${esc(p.version)}</span></div>
-      <div class="row gap6" style="margin-top:10px">
+      <div class="row gap6 pkg-tools" style="margin-top:10px">
         <button class="btn sm ghost" data-act="editPkg" data-pkg="${p.name}">编辑</button>
         <button class="btn sm ghost" data-act="exportPkg" data-pkg="${p.name}">导出</button>
         ${p.source === 'custom' ? `<button class="btn sm ghost danger" data-act="delPkg" data-pkg="${p.name}">删除</button>` : ''}
       </div>
     </div>`).join('');
+  const pkgRows = pkgs.map((p) => `<tr>
+      <td><div class="pkg-top">${pkgIcon(p)}<div><b>${esc(p.title)}</b><div class="cat">${esc(p.category || '应用')} · v${esc(p.version)}</div></div></div></td>
+      <td class="small muted pkg-desc">${esc(p.description || '')}</td>
+      <td class="small" style="white-space:nowrap">${p.needsDomain ? '需要域名' : '纯后端'}${p.memoryMb ? ` · 约 ${p.memoryMb} MB` : ''} · 端口 ${p.port}</td>
+      <td class="td-actions"><button class="btn sm pri" data-act="deployPkg" data-pkg="${p.name}" ${hosts.length ? '' : 'disabled'}>部署到 VPS</button>
+        <button class="btn sm ghost" data-act="editPkg" data-pkg="${p.name}">编辑</button>
+        <button class="btn sm ghost" data-act="exportPkg" data-pkg="${p.name}">导出</button>
+        ${p.source === 'custom' ? `<button class="btn sm ghost danger" data-act="delPkg" data-pkg="${p.name}">删除</button>` : ''}</td>
+    </tr>`).join('');
   const depRows = filteredDeps.map((d) => {
     const host = hosts.find((h) => h.id === d.hostId);
     return `<tr class="click" data-act="openApp" data-id="${d.id}">
@@ -1481,7 +1499,9 @@ async function viewApps() {
       <td class="td-actions"><button class="btn sm ghost" data-act="rmDep" data-id="${d.id}">移除记录</button></td>
     </tr>`;
   }).join('');
-  const pkgPane = `${noHostsHint('部署应用')}<div class="pkg-grid">${cards}</div>`;
+  const pkgPane = `${noHostsHint('部署应用')}${pkgView === 'list'
+    ? `<div class="card"><table><thead><tr><th>应用</th><th>描述</th><th>规格</th><th class="th-actions">操作</th></tr></thead><tbody>${pkgRows}</tbody></table></div>`
+    : `<div class="pkg-grid">${cards}</div>`}`;
   const hostOpts = hosts.map((h) => `<option value="${h.id}" ${hostFilter === h.id ? 'selected' : ''}>${esc(h.alias)}</option>`).join('');
   const depPane = `<div class="card">
       <div class="card-head"><h3>已部署</h3><span class="hint">${filteredDeps.length}${hostFilter ? ` / ${deps.length}` : ''} 个</span>
@@ -1492,7 +1512,13 @@ async function viewApps() {
     </div>`;
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">应用市场</h1><div class="page-sub">选一个应用包，一键装到任意 VPS：自动建目录、起容器、绑域名、签 HTTPS 证书</div></div>
-      ${tab === 'packages' ? '<button class="btn" data-act="importPkg">导入应用包</button>' : ''}</div>
+      ${tab === 'packages' ? `<div class="row gap8 pkg-view">
+        <div class="seg" role="group">
+          <button class="seg-btn ${pkgView === 'grid' ? 'on' : ''}" data-act="pkgViewMode" data-mode="grid" title="网格视图">▦ 网格</button>
+          <button class="seg-btn ${pkgView === 'list' ? 'on' : ''}" data-act="pkgViewMode" data-mode="list" title="列表视图">☰ 列表</button>
+        </div>
+        <button class="btn" data-act="importPkg">导入应用包</button>
+      </div>` : ''}</div>
     <div class="tabs" role="tablist">
       <button class="tab ${tab === 'packages' ? 'on' : ''}" role="tab" data-act="appsTab" data-tab="packages">应用包<span class="cnt">${pkgs.length}</span></button>
       <button class="tab ${tab === 'deployed' ? 'on' : ''}" role="tab" data-act="appsTab" data-tab="deployed">已部署<span class="cnt">${deps.length}</span></button>
@@ -4771,6 +4797,7 @@ document.addEventListener('click', async (e) => {
       case 'refreshRegion': return refreshHostRegion(id);
       case 'openHost': return go('#/hosts/' + id);
       case 'appsTab': S.appsTab = el.dataset.tab; return viewApps();
+      case 'pkgViewMode': S.pkgView = el.dataset.mode === 'list' ? 'list' : 'grid'; try { localStorage.setItem('opsbox.pkgView', S.pkgView); } catch (e) {} return viewApps();
       case 'adoptService': return adoptDialog();
       case 'adoptProjectPick': return adoptProjectPrompt(e.target.closest('[data-act]'));
       case 'openApp': return go('#/apps/' + id);

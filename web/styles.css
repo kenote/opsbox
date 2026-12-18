@@ -278,7 +278,15 @@ td.mount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-w
 .stage { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed var(--line); }
 
 /* ---------- packages ---------- */
-.pkg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.pkg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.pkg-grid .pkg { padding: 15px; }
+.pkg-grid .pkg .desc { min-height: 52px; }
+.pkg-tools { flex-wrap: wrap; }
+.pkg-desc { line-height: 1.55; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-2); padding: 2px; }
+.seg-btn { border: 0; background: transparent; padding: 6px 10px; font-size: 12.5px; color: var(--ink-2); border-radius: 7px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.on { background: #fff; color: var(--accent-ink); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); font-weight: 500; }
 .pkg {
   display: flex; flex-direction: column; padding: 17px;
   transition: border-color .15s, box-shadow .18s, transform .15s;
@@ -385,8 +393,11 @@ td.mount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-w
 }
 
 /* 响应式 */
-@media (max-width: 1100px) {
-  .pkg-grid { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 1280px) {
+  .pkg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
+  .pkg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid4 { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 820px) {

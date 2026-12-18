@@ -148,6 +148,7 @@ label { font-size: 12px; color: var(--ink-2); display: block; margin-bottom: 5px
 .page-title { font-size: 21px; font-weight: 650; margin: 0; letter-spacing: -.015em; }
 .page-sub { color: var(--ink-3); font-size: 13px; margin-top: 3px; }
 .page-head .btn { margin-left: auto; }
+.page-head .pkg-view { margin-left: auto; align-items: center; }
 
 .card {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);

@@ -1448,6 +1448,9 @@ async function adoptDialog() {
 async function viewApps() {
   const [pkgs, deps, hosts] = await Promise.all([api('/packages'), api('/deployments'), api('/hosts')]);
   S.packages = pkgs; S.deployments = deps; S.hosts = hosts;
+  if (S.appsHost && !hosts.some((h) => h.id === S.appsHost)) S.appsHost = '';
+  const hostFilter = S.appsHost || '';
+  const filteredDeps = hostFilter ? deps.filter((d) => d.hostId === hostFilter) : deps;
   const tab = S.appsTab === 'deployed' ? 'deployed' : 'packages';
   setCrumb('<b>应用市场</b>');
   setTopActions('<button class="btn" data-act="adoptService">＋ 接管已有服务</button>');
@@ -1467,7 +1470,7 @@ async function viewApps() {
         ${p.source === 'custom' ? `<button class="btn sm ghost danger" data-act="delPkg" data-pkg="${p.name}">删除</button>` : ''}
       </div>
     </div>`).join('');
-  const depRows = deps.map((d) => {
+  const depRows = filteredDeps.map((d) => {
     const host = hosts.find((h) => h.id === d.hostId);
     return `<tr class="click" data-act="openApp" data-id="${d.id}">
       <td><b>${esc(pt(d.pkgTitle))}</b><div class="small muted">${esc(d.domain || '无域名')}</div></td>
@@ -1479,10 +1482,13 @@ async function viewApps() {
     </tr>`;
   }).join('');
   const pkgPane = `${noHostsHint('部署应用')}<div class="pkg-grid">${cards}</div>`;
+  const hostOpts = hosts.map((h) => `<option value="${h.id}" ${hostFilter === h.id ? 'selected' : ''}>${esc(h.alias)}</option>`).join('');
   const depPane = `<div class="card">
-      <div class="card-head"><h3>已部署</h3><span class="hint">${deps.length} 个</span>${deps.length ? '<button class="btn ghost sm" data-act="clearDeps" style="margin-left:auto" title="只删除本地记录，不会停止或删除服务器上的容器">清除全部记录</button>' : ''}</div>
-      ${deps.length ? `<table><thead><tr><th>应用</th><th>状态</th><th>主机</th><th>域名</th><th>部署时间</th><th class="th-actions">操作</th></tr></thead><tbody>${depRows}</tbody></table>`
-        : '<div class="empty">还没有部署记录</div>'}
+      <div class="card-head"><h3>已部署</h3><span class="hint">${filteredDeps.length}${hostFilter ? ` / ${deps.length}` : ''} 个</span>
+        ${hosts.length ? `<select id="depHostFilter" class="input" style="margin-left:auto;width:auto;min-width:120px" onchange="S.appsHost=this.value;viewApps()"><option value="">全部主机</option>${hostOpts}</select>` : ''}
+        ${deps.length ? '<button class="btn ghost sm" data-act="clearDeps" title="只删除本地记录，不会停止或删除服务器上的容器">清除全部记录</button>' : ''}</div>
+      ${filteredDeps.length ? `<table><thead><tr><th>应用</th><th>状态</th><th>主机</th><th>域名</th><th>部署时间</th><th class="th-actions">操作</th></tr></thead><tbody>${depRows}</tbody></table>`
+        : `<div class="empty">${deps.length ? '该主机下还没有部署记录' : '还没有部署记录'}</div>`}
     </div>`;
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">应用市场</h1><div class="page-sub">选一个应用包，一键装到任意 VPS：自动建目录、起容器、绑域名、签 HTTPS 证书</div></div>

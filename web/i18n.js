@@ -952,6 +952,8 @@
   "多个代理用分号或换行分隔，格式「名称 本机端口 远程端口」或「名称 本地IP 本机端口 远程端口」，均为 TCP": "Separate multiple proxies with semicolons or newlines; format: name localPort remotePort, or name localIP localPort remotePort; all TCP",
   "应用包": "Packages",
   "已部署": "Deployed",
+  "全部主机": "All hosts",
+  "该主机下还没有部署记录": "No deployments on this host yet",
   "L2TP/IPsec VPN": "L2TP/IPsec VPN",
   "网络 / VPN": "Network / VPN",
   "基于 hwdsl2/ipsec-vpn-server 的 L2TP/IPsec（同时支持 IKEv2）VPN，使用宿主机网络与内核 IPsec 模块，无需域名；客户端填服务器 IP、PSK、用户名和密码即可拨号。": "L2TP/IPsec VPN based on hwdsl2/ipsec-vpn-server (IKEv2 also supported), using host networking and kernel IPsec modules. No domain needed; clients dial with the server IP, PSK, username and password.",

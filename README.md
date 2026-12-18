@@ -113,7 +113,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `halo` | Halo 2 blog/CMS (Java, built-in H2 database): admin console at `/console`, themes and plugins for personal blogs |
 | `navidrome` | Navidrome music streaming server (Subsonic/OpenSubsonic); web UI plus phone apps, music files under the data dir |
 | `wordpress` | WordPress with MariaDB: the classic blog/CMS with the largest theme and plugin ecosystem, first visit runs the install wizard |
-| `svn` | Subversion server (svnserve, TCP 3690): auto-creates repository `repo` with password auth; access via `svn://server:port/repo` |\n| `lskypro` | Lsky Pro (open-source 2.1) image hosting with MySQL: multi-user, albums, API tokens, watermarks and multiple storage drivers |
+| `svn` | Subversion server (svnserve, port 3690): auto-creates `repo`, password auth; repositories and users can be managed from the app detail page (add/delete repos, add/remove users, change passwords) |
 
 ## Repository layout
 

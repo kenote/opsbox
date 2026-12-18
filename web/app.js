@@ -1775,6 +1775,7 @@ async function viewAppDetail(id) {
         ${d.pkg === 'rustdesk' ? `<button class="btn" data-act="rsInfo" data-id="${d.id}">中继信息</button>` : ''}
         ${d.pkg === 'l2tp' ? `<button class="btn" data-act="vpnConfig" data-id="${d.id}">连接配置</button>
         <button class="btn" data-act="vpnUsers" data-id="${d.id}">VPN 用户</button>` : ''}
+        ${d.pkg === 'svn' ? `<button class="btn" data-act="svnUsers" data-id="${d.id}">SVN 用户</button>` : ''}
         <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
         ${!String(d.pkg || '').startsWith('project:') ? `<button class="btn ghost" data-act="depParams" data-id="${d.id}">查看参数</button>` : ''}
@@ -4523,6 +4524,114 @@ async function vpnUsersDialog(id) {
   };
 }
 
+
+async function svnUsersDialog(id) {
+  let data, dep, host = null;
+  try {
+    data = await api('/deployments/' + id);
+    dep = data.deployment;
+    host = dep && dep.hostId ? await api('/hosts/' + dep.hostId).catch(() => null) : null;
+  } catch (e) { toast(e.message, 'bad'); return; }
+  if (!dep || dep.pkg !== 'svn') return;
+  let pp = '';
+  if (needsPassphraseFor(host)) {
+    pp = await askPassphrase(host.alias + ' 的私钥密码');
+    if (pp === null) return;
+  }
+  const q = (repo) => '/deployments/' + id + '/svn?repo=' + encodeURIComponent(repo || '') + (pp ? '&passphrase=' + encodeURIComponent(pp) : '');
+  const state = { repos: [], repo: 'repo', users: [], loaded: false };
+  const rowHtml = (u) => `<div class="vpn-user-row" style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+      <input class="input" data-su-user placeholder="用户名" value="${esc(u.username || '')}" autocomplete="off">
+      <input class="input" data-su-pass type="password" placeholder="密码（留空保持不变）" autocomplete="new-password">
+      <button class="btn sm" data-su-del title="移除">✕</button>
+    </div>`;
+  const mask = openModal({
+    title: 'SVN 用户',
+    body: `<div id="svnBody"><div class="small muted">加载中…</div></div>`,
+    footer: '<button class="btn" data-close>关闭</button><button class="btn pri" id="svnSave">保存</button>',
+    wide: true,
+  });
+  function render() {
+    const body = mask.querySelector('#svnBody');
+    if (!body) return;
+    const repoOpts = state.repos.length ? state.repos.slice() : ['repo'];
+    if (!repoOpts.includes(state.repo)) repoOpts.push(state.repo);
+    body.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <span class="small muted">仓库</span>
+        <select class="input" id="svnRepo" style="max-width:220px">${repoOpts.map((r) => `<option value="${esc(r)}" ${r === state.repo ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+        <button class="btn sm" id="svnNewRepo">＋ 新建仓库</button>
+        <button class="btn sm" id="svnDelRepo">删除仓库</button>
+      </div>
+      <div id="svnRows">${state.users.map(rowHtml).join('')}</div>
+      <button class="btn sm" id="svnAdd">＋ 添加用户</button>
+      <div class="hint small muted" style="margin-top:8px">保存后立即生效，svnserve 每次认证都会重新读取用户文件。每个仓库的用户独立管理。</div>`;
+    mask.querySelector('#svnRepo').onchange = (ev) => load(ev.target.value);
+    mask.querySelector('#svnAdd').onclick = () => mask.querySelector('#svnRows').insertAdjacentHTML('beforeend', rowHtml({}));
+    mask.querySelector('#svnRows').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-su-del]');
+      if (b) b.closest('.vpn-user-row').remove();
+    });
+    mask.querySelector('#svnNewRepo').onclick = async () => {
+      const name = await askModal({ title: '新建仓库', label: '仓库名', placeholder: '例如 project', okText: '创建' });
+      if (!name || !name.trim()) return;
+      try {
+        await api('/deployments/' + id + '/svn/repos', { method: 'POST', body: { name: name.trim(), from: state.repo, passphrase: pp } });
+        toast('仓库已创建');
+        await load(name.trim());
+      } catch (e) { toast(e.message, 'bad'); }
+    };
+    mask.querySelector('#svnDelRepo').onclick = async () => {
+      const repo = state.repo;
+      const ok = await confirmModal('删除仓库', `确定删除仓库 ${repo}？仓库内所有版本历史与用户配置都会永久删除。`, '删除', true);
+      if (!ok) return;
+      try {
+        await api('/deployments/' + id + '/svn/repos?name=' + encodeURIComponent(repo) + '&passphrase=' + encodeURIComponent(pp), { method: 'DELETE' });
+        toast('仓库已删除');
+        await load('repo');
+      } catch (e) { toast(e.message, 'bad'); }
+    };
+  }
+  async function load(repo) {
+    try {
+      const res = await api(q(repo));
+      state.repos = res.repos || [];
+      state.repo = res.repo || 'repo';
+      state.users = res.users || [];
+      state.loaded = true;
+      render();
+    } catch (e) {
+      const body = mask.querySelector('#svnBody');
+      if (body) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  }
+  mask.querySelector('#svnSave').onclick = async () => {
+    if (!state.loaded) return;
+    const rowsEl = mask.querySelector('#svnRows');
+    const list = [];
+    rowsEl.querySelectorAll('.vpn-user-row').forEach((row) => {
+      const username = row.querySelector('[data-su-user]').value.trim();
+      const password = row.querySelector('[data-su-pass]').value;
+      if (username || password) list.push({ username, password });
+    });
+    if (!list.length) { toast('至少需要一个 SVN 用户', 'bad'); return; }
+    let p2 = pp;
+    if (needsPassphraseFor(host)) {
+      p2 = await askPassphrase(host.alias + ' 的私钥密码');
+      if (p2 === null) return;
+    }
+    const btn = mask.querySelector('#svnSave');
+    btn.disabled = true; btn.textContent = '保存中…';
+    try {
+      await api('/deployments/' + id + '/svn/users', { method: 'PUT', body: { repo: state.repo, users: list, passphrase: p2 } });
+      toast('SVN 用户已更新');
+      pp = p2;
+      await load(state.repo);
+    } catch (e) { toast(e.message, 'bad'); }
+    btn.disabled = false; btn.textContent = '保存';
+  };
+  load('repo');
+}
+
 async function deploymentVersions(id) {
   let list = [], d = null;
   try {
@@ -4819,6 +4928,7 @@ document.addEventListener('click', async (e) => {
       case 'upgradeDep': return upgradeDeployment(id);
       case 'rsInfo': return rustDeskInfoDialog(id);
       case 'vpnUsers': return vpnUsersDialog(id);
+      case 'svnUsers': return svnUsersDialog(id);
       case 'vpnConfig': return vpnConfigDialog(id);
       case 'depVersions': return deploymentVersions(id);
       case 'depParams': return depParamsDialog(id);

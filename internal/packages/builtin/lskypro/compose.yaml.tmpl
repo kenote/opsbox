@@ -4,7 +4,8 @@ services:
     container_name: {{ .Container }}
     restart: unless-stopped
     depends_on:
-      - lskypro-db
+      lskypro-db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:{{ .Port }}:80"
     volumes:
@@ -22,6 +23,12 @@ services:
       MYSQL_USER: "lskypro"
       MYSQL_PASSWORD: "{{ .P "db_password" }}"
     command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 120
+      start_period: 60s
     volumes:
       - {{ if .P "data_dir" }}"{{ .P "data_dir" }}/mysql:/var/lib/mysql"{{ else }}lsky-db:/var/lib/mysql{{ end }}
     labels:

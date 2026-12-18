@@ -35,7 +35,7 @@ health:
   timeout_seconds: 180
 post:
   - |-
-    docker exec opsbox-lskypro-db sh -c 'for i in $(seq 1 60); do mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
+    docker exec opsbox-lskypro-db sh -c 'for i in $(seq 1 300); do mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
   - |-
     docker exec opsbox-lskypro php artisan lsky:install --connection=mysql --host=lskypro-db --port=3306 --database=lskypro --username=lskypro --password='{{ .P "db_password" }}'
   - |-

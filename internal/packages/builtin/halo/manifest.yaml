@@ -1,0 +1,20 @@
+name: halo
+title: Halo 2
+version: "2.27.4"
+category: 博客
+description: Halo 2 开源建站工具，自带管理后台、主题与插件市场；单容器内置 H2 数据库，适合个人博客与内容站点。
+image: halohub/halo:2.27.4
+container: opsbox-halo
+port: 8090
+needs_domain: false
+optional_domain: true
+memory_mb: 1024
+params:
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/halo）把数据库、附件与插件数据放到该目录
+    pattern: ^/.*
+health:
+  type: http
+  path: /actuator/health/readiness
+  timeout_seconds: 240

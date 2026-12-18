@@ -743,3 +743,40 @@ func TestMailRenderNoRelay(t *testing.T) {
 		t.Errorf("未填中继时不应渲染 RELAY* 变量\n%s", out)
 	}
 }
+
+func TestHaloRender(t *testing.T) {
+	p, err := Get("halo")
+	if err != nil {
+		t.Fatalf("找不到 halo 包: %v", err)
+	}
+	if p.Container != "opsbox-halo" || p.Port != 8090 || p.Health.Type != "http" || p.Health.Path != "/actuator/health/readiness" {
+		t.Fatalf("halo 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Domain: "blog.example.com", Port: 8090, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{}})
+	if err != nil {
+		t.Fatalf("渲染 halo 失败: %v", err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("halo compose 不是合法 YAML: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"image: halohub/halo:2.27.4",
+		"container_name: opsbox-halo",
+		"127.0.0.1:8090:8090",
+		"--halo.external-url=https://blog.example.com/",
+		"halo-data:/root/.halo2",
+		"stop_grace_period: 120s",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("halo compose 缺少 %q\n%s", want, out)
+		}
+	}
+	out2, err := p.Render(RenderCtx{Domain: "", Port: 8091, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"data_dir": "/mnt/data/halo"}})
+	if err != nil {
+		t.Fatalf("渲染 halo(data_dir) 失败: %v", err)
+	}
+	if !strings.Contains(out2, "--halo.external-url=http://203.0.113.10:8091/") || !strings.Contains(out2, "'/mnt/data/halo:/root/.halo2'") && !strings.Contains(out2, "\"/mnt/data/halo:/root/.halo2\"") {
+		t.Errorf("halo data_dir/无域名渲染错误:\n%s", out2)
+	}
+}

@@ -1,0 +1,19 @@
+services:
+  halo:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    restart: unless-stopped
+    stop_grace_period: 120s
+    ports:
+      - "127.0.0.1:{{ .Port }}:8090"
+    environment:
+      JVM_OPTS: "-Xmx512m -Xms256m"
+    command:
+      - --halo.external-url={{ if .Domain }}https://{{ .Domain }}/{{ else }}http://{{ .Host }}:{{ .Port }}/{{ end }}
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/root/.halo2"{{ else }}halo-data:/root/.halo2{{ end }}
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  halo-data:

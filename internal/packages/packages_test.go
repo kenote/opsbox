@@ -849,7 +849,7 @@ func TestNavidromeRender(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
 		t.Fatalf("navidrome compose 不是合法 YAML: %v\n%s", err, out)
 	}
-	for _, want := range []string{"image: deluan/navidrome:latest", "127.0.0.1:4533:4533", "navidrome-data:/data"} {
+	for _, want := range []string{"image: deluan/navidrome:latest", "127.0.0.1:4533:4533", "navidrome-data:/data", "navidrome-music:/music"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("navidrome compose 缺少 %q\n%s", want, out)
 		}
@@ -860,6 +860,13 @@ func TestNavidromeRender(t *testing.T) {
 	}
 	if !strings.Contains(out2, "\"/mnt/data/nd:/data\"") {
 		t.Errorf("navidrome data_dir 未挂载:\n%s", out2)
+	}
+	out3, err := p.Render(RenderCtx{Domain: "", Port: 4534, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"data_dir": "/mnt/data/nd", "music_dir": "/mnt/data/music"}})
+	if err != nil {
+		t.Fatalf("渲染 navidrome(music_dir) 失败: %v", err)
+	}
+	if !strings.Contains(out3, "\"/mnt/data/music:/music\"") || strings.Contains(out3, "navidrome-music:/music") {
+		t.Errorf("navidrome music_dir 未正确挂载:\n%s", out3)
 	}
 }
 

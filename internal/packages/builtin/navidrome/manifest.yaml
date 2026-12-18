@@ -12,7 +12,11 @@ memory_mb: 384
 params:
   - key: data_dir
     label: 数据目录（可选）
-    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/navidrome）把数据库与音乐文件放到该目录（音乐放其中的 music 子目录）
+    help: 数据库与缓存目录，留空使用 Docker 命名卷；填绝对路径（如 /mnt/data/navidrome）则放到该目录
+    pattern: ^/.*
+  - key: music_dir
+    label: 音乐目录（可选）
+    help: 音乐文件所在目录，留空使用 Docker 命名卷；填绝对路径（如 /mnt/data/music）则把该目录挂载到容器的 /music
     pattern: ^/.*
 health:
   type: http

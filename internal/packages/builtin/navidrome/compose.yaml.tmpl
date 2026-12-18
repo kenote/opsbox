@@ -10,8 +10,10 @@ services:
       ND_LOGLEVEL: "info"
     volumes:
       - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/data"{{ else }}navidrome-data:/data{{ end }}
+      - {{ if .P "music_dir" }}"{{ .P "music_dir" }}:/music"{{ else }}navidrome-music:/music{{ end }}
     labels:
       opsbox.managed: "true"
 
 volumes:
   navidrome-data:
+  navidrome-music:

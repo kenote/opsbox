@@ -1,0 +1,17 @@
+services:
+  navidrome:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ .Port }}:4533"
+    environment:
+      ND_SCANSCHEDULE: "1h"
+      ND_LOGLEVEL: "info"
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/data"{{ else }}navidrome-data:/data{{ end }}
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  navidrome-data:

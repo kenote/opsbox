@@ -780,3 +780,73 @@ func TestHaloRender(t *testing.T) {
 		t.Errorf("halo data_dir/无域名渲染错误:\n%s", out2)
 	}
 }
+
+func TestNavidromeRender(t *testing.T) {
+	p, err := Get("navidrome")
+	if err != nil {
+		t.Fatalf("找不到 navidrome 包: %v", err)
+	}
+	if p.Container != "opsbox-navidrome" || p.Port != 4533 || p.Health.Path != "/ping" {
+		t.Fatalf("navidrome 元数据错误: %+v", p)
+	}
+	out, err := p.Render(RenderCtx{Domain: "music.example.com", Port: 4533, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{}})
+	if err != nil {
+		t.Fatalf("渲染 navidrome 失败: %v", err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("navidrome compose 不是合法 YAML: %v\n%s", err, out)
+	}
+	for _, want := range []string{"image: deluan/navidrome:latest", "127.0.0.1:4533:4533", "navidrome-data:/data"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("navidrome compose 缺少 %q\n%s", want, out)
+		}
+	}
+	out2, err := p.Render(RenderCtx{Domain: "", Port: 4534, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"data_dir": "/mnt/data/nd"}})
+	if err != nil {
+		t.Fatalf("渲染 navidrome(data_dir) 失败: %v", err)
+	}
+	if !strings.Contains(out2, "\"/mnt/data/nd:/data\"") {
+		t.Errorf("navidrome data_dir 未挂载:\n%s", out2)
+	}
+}
+
+func TestWordPressRender(t *testing.T) {
+	p, err := Get("wordpress")
+	if err != nil {
+		t.Fatalf("找不到 wordpress 包: %v", err)
+	}
+	if p.Container != "opsbox-wordpress" || p.Port != 8080 || p.Health.Type != "http" {
+		t.Fatalf("wordpress 元数据错误: %+v", p)
+	}
+	params, err := p.ResolveParams(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["db_password"] == "" {
+		t.Fatal("db_password 应自动生成")
+	}
+	out, err := p.Render(RenderCtx{Domain: "blog.example.com", Port: 8080, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: params})
+	if err != nil {
+		t.Fatalf("渲染 wordpress 失败: %v", err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("wordpress compose 不是合法 YAML: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"image: wordpress:6",
+		"image: mariadb:11",
+		"container_name: opsbox-wordpress",
+		"container_name: opsbox-wordpress-db",
+		"127.0.0.1:8080:80",
+		"WORDPRESS_DB_HOST: \"wp-db:3306\"",
+		"wordpress-html:/var/www/html",
+		"wordpress-db:/var/lib/mysql",
+		"HTTP_X_FORWARDED_PROTO",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("wordpress compose 缺少 %q\n%s", want, out)
+		}
+	}
+}

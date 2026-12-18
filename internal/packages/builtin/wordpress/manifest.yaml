@@ -1,0 +1,21 @@
+name: wordpress
+title: WordPress
+version: "6"
+category: 博客
+description: 经典开源建站程序，主题与插件生态最丰富；自带 MySQL 数据库（MariaDB），首次访问进入安装向导。
+image: wordpress:6
+container: opsbox-wordpress
+port: 8080
+needs_domain: false
+optional_domain: true
+memory_mb: 1024
+params:
+  - key: db_password
+    label: 数据库密码
+    secret: true
+    generate: true
+    help: 自动生成，WordPress 与内置数据库之间的连接密码
+health:
+  type: http
+  path: /
+  timeout_seconds: 240

@@ -1013,6 +1013,7 @@
   "Git 服务": "Git",
   "笔记": "Notes",
   "博客": "Blog",
+  "音乐": "Music",
   "AI 代理": "AI Agents",
   "AI 助手": "AI Assistant",
   "文件与网盘": "Files & Cloud",

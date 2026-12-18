@@ -1,0 +1,38 @@
+services:
+  wordpress:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    restart: unless-stopped
+    depends_on:
+      - wp-db
+    ports:
+      - "127.0.0.1:{{ .Port }}:80"
+    environment:
+      WORDPRESS_DB_HOST: "wp-db:3306"
+      WORDPRESS_DB_NAME: "wordpress"
+      WORDPRESS_DB_USER: "wordpress"
+      WORDPRESS_DB_PASSWORD: "{{ .P "db_password" }}"
+      WORDPRESS_CONFIG_EXTRA: |
+        if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') { $_SERVER['HTTPS'] = 'on'; }
+    volumes:
+      - wordpress-html:/var/www/html
+    labels:
+      opsbox.managed: "true"
+
+  wp-db:
+    image: mariadb:11
+    container_name: opsbox-wordpress-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: "{{ .P "db_password" }}"
+      MARIADB_DATABASE: "wordpress"
+      MARIADB_USER: "wordpress"
+      MARIADB_PASSWORD: "{{ .P "db_password" }}"
+    volumes:
+      - wordpress-db:/var/lib/mysql
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  wordpress-html:
+  wordpress-db:

@@ -111,6 +111,8 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `frps` | frp reverse proxy server (snowdreamtech/frps); frpc connects on bindPort, dashboard is bound to 127.0.0.1 (SSH tunnel or domain) |
 | `frpc` | frp client (snowdreamtech/frpc); deploy on an internal host to expose local ports through frps |
 | `halo` | Halo 2 blog/CMS (Java, built-in H2 database): admin console at `/console`, themes and plugins for personal blogs |
+| `navidrome` | Navidrome music streaming server (Subsonic/OpenSubsonic); web UI plus phone apps, music files under the data dir |
+| `wordpress` | WordPress with MariaDB: the classic blog/CMS with the largest theme and plugin ecosystem, first visit runs the install wizard |
 
 ## Repository layout
 

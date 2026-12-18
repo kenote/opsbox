@@ -1,0 +1,20 @@
+name: navidrome
+title: Navidrome
+version: "latest"
+category: 音乐
+description: 轻量个人音乐流媒体服务，支持 Subsonic/OpenSubsonic 客户端，网页与手机 App 都能听自己的音乐库。
+image: deluan/navidrome:latest
+container: opsbox-navidrome
+port: 4533
+needs_domain: false
+optional_domain: true
+memory_mb: 384
+params:
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/navidrome）把数据库与音乐文件放到该目录（音乐放其中的 music 子目录）
+    pattern: ^/.*
+health:
+  type: http
+  path: /ping
+  timeout_seconds: 120

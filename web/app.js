@@ -1654,6 +1654,12 @@ async function viewDeploy(pkgName, hostId) {
     const help = p.help ? `<div class="small muted" style="margin-top:3px">${esc(pt(p.help))}</div>` : '';
     const def0 = p.secret ? '' : (p.default || '');
     const def = (mem.params && typeof mem.params[p.key] === 'string') ? mem.params[p.key] : def0;
+    if (p.options && p.options.length) {
+      const cur = def || p.options[0].value;
+      const opts = p.options.map((o) => `<option value="${esc(o.value)}" ${o.value === cur ? 'selected' : ''}>${esc(pt(o.label || o.value))}</option>`).join('');
+      return `<div class="full"><label>${esc(pt(p.label || p.key))}</label>
+        <select data-param="${esc(p.key)}">${opts}</select>${help}</div>`;
+    }
     const ph = p.secret ? (p.generate ? '留空自动生成' : '请输入') : (p.default || '');
     const mustFill = p.required && !p.generate;
     return `<div class="full"><label>${esc(pt(p.label || p.key))}${p.required ? ' <span style="color:var(--bad)">*</span>' : ''}</label>
@@ -1712,7 +1718,10 @@ async function viewDeploy(pkgName, hostId) {
     };
   };
   const saveMem = () => { try { localStorage.setItem(memKey, JSON.stringify(collectMem())); } catch (e) {} };
-  $$('#view [data-param], #fDomain, #fPort, #fDir').forEach((el) => el.addEventListener('input', saveMem));
+  $$('#view [data-param], #fDomain, #fPort, #fDir').forEach((el) => {
+    el.addEventListener('input', saveMem);
+    el.addEventListener('change', saveMem);
+  });
   if ($('#fSkip')) $('#fSkip').addEventListener('change', saveMem);
   if ($('#fHost')) $('#fHost').addEventListener('change', () => { saveMem(); syncPass(); });
   if ($('#memClear')) $('#memClear').onclick = () => { try { localStorage.removeItem(memKey); } catch (e) {} toast('已清除记住的填写内容'); route(); };

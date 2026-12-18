@@ -25,15 +25,21 @@ import (
 var builtin embed.FS
 
 type Param struct {
-	Key      string `yaml:"key" json:"key"`
-	Label    string `yaml:"label" json:"label"`
-	Default  string `yaml:"default" json:"default,omitempty"`
-	Required bool   `yaml:"required" json:"required,omitempty"`
-	Secret   bool   `yaml:"secret" json:"secret,omitempty"`
-	Generate bool   `yaml:"generate" json:"generate,omitempty"`
-	Hidden   bool   `yaml:"hidden" json:"hidden,omitempty"`
-	Pattern  string `yaml:"pattern" json:"pattern,omitempty"` // 校验用正则（可选）
-	Help     string `yaml:"help" json:"help,omitempty"`
+	Key      string        `yaml:"key" json:"key"`
+	Label    string        `yaml:"label" json:"label"`
+	Default  string        `yaml:"default" json:"default,omitempty"`
+	Required bool          `yaml:"required" json:"required,omitempty"`
+	Secret   bool          `yaml:"secret" json:"secret,omitempty"`
+	Generate bool          `yaml:"generate" json:"generate,omitempty"`
+	Hidden   bool          `yaml:"hidden" json:"hidden,omitempty"`
+	Pattern  string        `yaml:"pattern" json:"pattern,omitempty"` // 校验用正则（可选）
+	Help     string        `yaml:"help" json:"help,omitempty"`
+	Options  []ParamOption `yaml:"options" json:"options,omitempty"` // 下拉选项（非空时前端渲染为 select）
+}
+
+type ParamOption struct {
+	Value string `yaml:"value" json:"value"`
+	Label string `yaml:"label" json:"label"`
 }
 
 type Health struct {

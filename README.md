@@ -110,7 +110,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `mail` | Mailu mail server (2.0.38): inbound SMTP/IMAP, Roundcube webmail, admin UI; outbound via your SMTP relay (for VPS with port 25 blocked); reuses the OpsBox Caddy certificate |
 | `frps` | frp reverse proxy server (snowdreamtech/frps); frpc connects on bindPort, dashboard is bound to 127.0.0.1 (SSH tunnel or domain) |
 | `frpc` | frp client (snowdreamtech/frpc); deploy on an internal host to expose local ports through frps |
-| `halo` | Halo 2 blog/CMS (Java, built-in H2 database): admin console at `/console`, themes and plugins for personal blogs |
+| `halo` | Halo 2 blog/CMS (Java): admin console at `/console`, themes and plugins; built-in H2 by default, optional PostgreSQL 16 / MySQL 8 containers via the `db_type` option |
 | `navidrome` | Navidrome music streaming server (Subsonic/OpenSubsonic); web UI plus phone apps, music files under the data dir |
 | `wordpress` | WordPress with MariaDB: the classic blog/CMS with the largest theme and plugin ecosystem, first visit runs the install wizard |
 | `svn` | Subversion server over HTTP (Apache httpd + mod_dav_svn, port 80 exposed on a chosen host port): auto-creates `repo`, Basic auth; repositories and global users can be managed from the app detail page (add/delete repos, add/remove users, change passwords) |

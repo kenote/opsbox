@@ -1176,6 +1176,20 @@
     '本机浏览器会自动记住已填写内容（含密码）· ': 'This browser remembers what you entered (including passwords) · ',
     '已清除记住的填写内容': 'Cleared remembered form values',
   });
+  Object.assign(EN, {
+    'Halo 2 开源建站工具，自带管理后台、主题与插件市场；默认内置 H2 数据库，也可选择 PostgreSQL / MySQL，适合个人博客与内容站点。':
+      'Halo 2 is an open-source site builder with an admin console, themes and a plugin market. It uses a built-in H2 database by default, or PostgreSQL / MySQL — great for personal blogs and content sites.',
+    '数据库类型': 'Database type',
+    'H2 内置在 Halo 容器里，简单省事；PostgreSQL / MySQL 会额外启动一个数据库容器，适合生产或数据量较大的站点。':
+      'H2 runs inside the Halo container and is the simplest option. PostgreSQL / MySQL start an extra database container, better for production or larger sites.',
+    'H2（内置，简单）': 'H2 (built-in, simple)',
+    'PostgreSQL（推荐）': 'PostgreSQL (recommended)',
+    '数据库密码': 'Database password',
+    '仅选择 PostgreSQL / MySQL 时使用，自动生成；请勿包含空格与引号。':
+      'Only used with PostgreSQL / MySQL, generated automatically. Do not include spaces or quotes.',
+    '留空使用 Docker 卷；填绝对路径（如 /mnt/data/halo）把配置、附件与插件数据放到该目录（数据库容器数据始终放在独立数据卷）':
+      'Leave empty to use a Docker volume; enter an absolute path (e.g. /mnt/data/halo) to store config, uploads and plugin data there (the database container data always uses its own volume).',
+  });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
     '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',

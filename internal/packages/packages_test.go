@@ -781,6 +781,58 @@ func TestHaloRender(t *testing.T) {
 	}
 }
 
+func TestHaloExternalDBRender(t *testing.T) {
+	p, err := Get("halo")
+	if err != nil {
+		t.Fatalf("找不到 halo 包: %v", err)
+	}
+	defs := p.Defaults()
+	if defs["db_type"] != "h2" || len(defs["db_password"]) < 8 {
+		t.Fatalf("halo 默认参数错误: %+v", defs)
+	}
+	// H2：不应生成数据库服务
+	out, err := p.Render(RenderCtx{Domain: "blog.example.com", Port: 8090, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{}})
+	if err != nil {
+		t.Fatalf("渲染 halo(h2) 失败: %v", err)
+	}
+	if strings.Contains(out, "halo-db") || strings.Contains(out, "spring.r2dbc") {
+		t.Errorf("H2 模式不应出现数据库服务:\n%s", out)
+	}
+	for _, typ := range []struct{ db, image, platform, port string }{
+		{"postgres", "postgres:16-alpine", "postgresql", "5432"},
+		{"mysql", "mysql:8.0", "mysql", "3306"},
+	} {
+		params := map[string]string{"db_type": typ.db, "db_password": "s3cretPass"}
+		resolved, err := p.ResolveParams(params)
+		if err != nil {
+			t.Fatalf("ResolveParams(%s) 失败: %v", typ.db, err)
+		}
+		out, err := p.Render(RenderCtx{Domain: "blog.example.com", Port: 8090, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: resolved})
+		if err != nil {
+			t.Fatalf("渲染 halo(%s) 失败: %v", typ.db, err)
+		}
+		var parsed map[string]any
+		if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+			t.Fatalf("halo(%s) compose 不是合法 YAML: %v\n%s", typ.db, err, out)
+		}
+		for _, want := range []string{
+			"image: " + typ.image,
+			"container_name: opsbox-halo-db",
+			"r2dbc:pool:" + typ.platform + "://halo-db:" + typ.port + "/halo",
+			"spring.sql.init.platform=" + typ.platform,
+			"s3cretPass",
+			"halo-db-data:",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("halo(%s) compose 缺少 %q\n%s", typ.db, want, out)
+			}
+		}
+	}
+	if _, err := p.ResolveParams(map[string]string{"db_type": "oracle"}); err == nil {
+		t.Errorf("非法 db_type 应校验失败")
+	}
+}
+
 func TestNavidromeRender(t *testing.T) {
 	p, err := Get("navidrome")
 	if err != nil {

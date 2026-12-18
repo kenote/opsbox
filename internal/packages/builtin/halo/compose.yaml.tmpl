@@ -10,10 +10,65 @@ services:
       JVM_OPTS: "-Xmx512m -Xms256m"
     command:
       - --halo.external-url={{ if .Domain }}https://{{ .Domain }}/{{ else }}http://{{ .Host }}:{{ .Port }}/{{ end }}
+{{- if eq (.P "db_type") "postgres" }}
+      - --spring.r2dbc.url=r2dbc:pool:postgresql://halo-db:5432/halo
+      - --spring.r2dbc.username=halo
+      - --spring.r2dbc.password={{ .P "db_password" }}
+      - --spring.sql.init.platform=postgresql
+{{- else if eq (.P "db_type") "mysql" }}
+      - --spring.r2dbc.url=r2dbc:pool:mysql://halo-db:3306/halo
+      - --spring.r2dbc.username=halo
+      - --spring.r2dbc.password={{ .P "db_password" }}
+      - --spring.sql.init.platform=mysql
+{{- end }}
     volumes:
       - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/root/.halo2"{{ else }}halo-data:/root/.halo2{{ end }}
     labels:
       opsbox.managed: "true"
+{{- if or (eq (.P "db_type") "postgres") (eq (.P "db_type") "mysql") }}
+    depends_on:
+      halo-db:
+        condition: service_healthy
+  halo-db:
+{{- if eq (.P "db_type") "postgres" }}
+    image: postgres:16-alpine
+    container_name: opsbox-halo-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: halo
+      POSTGRES_USER: halo
+      POSTGRES_PASSWORD: "{{ .P "db_password" }}"
+    volumes:
+      - halo-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U halo -d halo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+{{- else }}
+    image: mysql:8.0
+    container_name: opsbox-halo-db
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: halo
+      MYSQL_USER: halo
+      MYSQL_PASSWORD: "{{ .P "db_password" }}"
+      MYSQL_ROOT_PASSWORD: "{{ .P "db_password" }}"
+    volumes:
+      - halo-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u halo -p'{{ .P "db_password" }}' --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+{{- end }}
+    labels:
+      opsbox.managed: "true"
+{{- end }}
 
 volumes:
   halo-data:
+{{- if or (eq (.P "db_type") "postgres") (eq (.P "db_type") "mysql") }}
+  halo-db-data:
+{{- end }}

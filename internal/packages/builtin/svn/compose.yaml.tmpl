@@ -1,0 +1,14 @@
+services:
+  svn:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    restart: unless-stopped
+    ports:
+      - "{{ .Port }}:3690"
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/var/opt/svn"{{ else }}svn-data:/var/opt/svn{{ end }}
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  svn-data:

@@ -908,3 +908,57 @@ func TestLskyProRender(t *testing.T) {
 		t.Errorf("lskypro data_dir 未正确挂载:\n%s", out2)
 	}
 }
+
+func TestSVNRender(t *testing.T) {
+	p, err := Get("svn")
+	if err != nil {
+		t.Fatalf("找不到 svn 包: %v", err)
+	}
+	if p.NeedsDomain || p.Container != "opsbox-svn" || p.Port != 3690 || p.Health.Type != "container" {
+		t.Fatalf("svn 元数据错误: %+v", p)
+	}
+	params, err := p.ResolveParams(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["svn_user"] != "svn" {
+		t.Errorf("svn_user 默认值错误: %q", params["svn_user"])
+	}
+	if params["svn_password"] == "" {
+		t.Error("svn_password 应自动生成")
+	}
+	if _, err := p.ResolveParams(map[string]string{"svn_user": "bad user!"}); err == nil {
+		t.Error("非法 svn_user 应校验失败")
+	}
+	out, err := p.Render(RenderCtx{Domain: "", Port: 3690, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: params})
+	if err != nil {
+		t.Fatalf("渲染 svn 失败: %v", err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("svn compose 不是合法 YAML: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"image: garethflowers/svn-server:1.9.0",
+		"container_name: opsbox-svn",
+		"\"3690:3690\"",
+		"svn-data:/var/opt/svn",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("svn compose 缺少 %q\n%s", want, out)
+		}
+	}
+	joined := strings.Join(p.Post, "\n")
+	for _, want := range []string{"svnadmin create /var/opt/svn/repo", "anon-access = none", "svn_password", "ufw allow"} {
+		if !strings.Contains(joined, want) && want != "svn_password" {
+			t.Errorf("svn post 缺少 %q", want)
+		}
+	}
+	out2, err := p.Render(RenderCtx{Domain: "", Port: 3691, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"svn_password": "pw", "data_dir": "/mnt/data/svn"}})
+	if err != nil {
+		t.Fatalf("渲染 svn(data_dir) 失败: %v", err)
+	}
+	if !strings.Contains(out2, "\"/mnt/data/svn:/var/opt/svn\"") || !strings.Contains(out2, "\"3691:3690\"") {
+		t.Errorf("svn data_dir/ports 未正确渲染:\n%s", out2)
+	}
+}

@@ -1,0 +1,36 @@
+name: svn
+title: SVN 服务器
+version: "1.9.0"
+category: 版本控制
+description: 轻量 Subversion（SVN）服务（svnserve）：TCP 3690，自动创建仓库 repo 并配置账号密码认证；用 svn://服务器:端口/repo 访问。
+image: garethflowers/svn-server:1.9.0
+container: opsbox-svn
+port: 3690
+needs_domain: false
+open_app: false
+memory_mb: 128
+params:
+  - key: svn_user
+    label: SVN 用户名
+    default: "svn"
+    help: 客户端访问仓库时使用的用户名
+    pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$
+  - key: svn_password
+    label: SVN 密码
+    secret: true
+    generate: true
+    help: 自动生成，客户端认证用；部署完成后可在应用详情「查看参数」里查看
+    pattern: ^[A-Za-z0-9._-]{6,64}$
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/svn）把仓库放到该目录
+    pattern: ^/.*
+health:
+  type: container
+post:
+  - docker exec opsbox-svn sh -c 'test -d /var/opt/svn/repo || svnadmin create /var/opt/svn/repo'
+  - docker exec opsbox-svn sh -c 'cd /var/opt/svn/repo/conf && sed -i -E "s/^#? ?anon-access = .*/anon-access = none/; s/^#? ?auth-access = .*/auth-access = write/; s/^#? ?password-db = .*/password-db = passwd/; s/^#? ?realm = .*/realm = OpsBox SVN/" svnserve.conf'
+  - |-
+    docker exec opsbox-svn sh -c 'grep -q "^{{ .P "svn_user" }} = " /var/opt/svn/repo/conf/passwd || printf "%s = %s\n" "{{ .P "svn_user" }}" "{{ .P "svn_password" }}" >> /var/opt/svn/repo/conf/passwd'
+  - |-
+    ufw status 2>/dev/null | grep -q "Status: active" && ufw allow {{ .Port }}/tcp || true

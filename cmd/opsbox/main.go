@@ -26,7 +26,7 @@ import (
 	"github.com/kenote/opsbox/web"
 )
 
-var version = "0.10.0"
+var version = "0.10.1"
 
 func main() {
 	tunnelIdle := flag.Duration("tunnel-idle", 30*time.Minute, "SSH tunnel idle timeout")
@@ -34,7 +34,12 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:0", "监听地址，默认随机端口")
 	dataDir := flag.String("data", "", "数据目录，默认 ~/.opsbox")
 	noOpen := flag.Bool("no-open", false, "启动后不自动打开浏览器")
+	showVersion := flag.Bool("version", false, "打印版本号并退出")
 	flag.Parse()
+	if *showVersion {
+		fmt.Printf("OpsBox %s\n", version)
+		return
+	}
 	if os.Getenv("OPSBOX_DEBUG") == "1" || os.Getenv("OPSBOX_DEBUG") == "true" {
 		*debug = true
 	}

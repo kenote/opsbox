@@ -903,6 +903,7 @@ func TestWordPressRender(t *testing.T) {
 		"wordpress-html:/var/www/html",
 		"wordpress-db:/var/lib/mysql",
 		"HTTP_X_FORWARDED_PROTO",
+		"$$_SERVER['HTTPS'] = 'on'",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("wordpress compose 缺少 %q\n%s", want, out)

@@ -282,11 +282,14 @@ func (d *Deployer) ensureCaddy(c *ssh.Client, t *task.Task) error {
 		return errors.New("80/443 已被其他服务占用（常见于 nginx/宝塔），请先停用它们，或部署时勾选「跳过 Caddy」手动配置")
 	}
 
-	email := strings.TrimSpace(d.Store.GetSetting(context.Background(), "caddy_email", "opsbox@localhost"))
-	if email == "" {
-		email = "opsbox@localhost"
+	email := strings.TrimSpace(d.Store.GetSetting(context.Background(), "caddy_email", ""))
+	if email == "opsbox@localhost" {
+		email = ""
 	}
-	caddyfile := fmt.Sprintf("{\n\temail %s\n}\n\nimport /etc/caddy/apps/*.caddy\n", email)
+	caddyfile := "import /etc/caddy/apps/*.caddy\n"
+	if email != "" {
+		caddyfile = fmt.Sprintf("{\n\temail %s\n}\n\nimport /etc/caddy/apps/*.caddy\n", email)
+	}
 	t.Log("准备 Caddy 网关…")
 	ensure := fmt.Sprintf(`set -e
 mkdir -p %q %q %q

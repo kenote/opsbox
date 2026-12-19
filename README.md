@@ -63,10 +63,10 @@ To verify a download, compare it against the `checksums.txt` on the same release
 
 ### Option 2: Homebrew (macOS / Linux)
 
-The tap lives in this repository, so point Homebrew at it explicitly:
+The tap is [kenote/homebrew-opsbox](https://github.com/kenote/homebrew-opsbox) and is refreshed automatically on every release:
 
 ```bash
-brew tap kenote/opsbox https://github.com/kenote/opsbox
+brew tap kenote/opsbox
 brew trust kenote/opsbox   # Homebrew 7+ requires trusting third-party taps
 brew install opsbox        # installs both opsbox and opsboxctl
 opsbox

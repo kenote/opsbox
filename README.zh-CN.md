@@ -61,10 +61,10 @@ macOS 未签名，首次打开若被拦截，执行一次 `xattr -d com.apple.qu
 
 ### 方式二：Homebrew（macOS / Linux）
 
-Tap 就在本仓库里，需要显式指定仓库地址：
+Tap 仓库是 [kenote/homebrew-opsbox](https://github.com/kenote/homebrew-opsbox)，每次发版后会自动更新：
 
 ```bash
-brew tap kenote/opsbox https://github.com/kenote/opsbox
+brew tap kenote/opsbox
 brew trust kenote/opsbox   # Homebrew 7+ 需要先信任第三方 tap
 brew install opsbox        # 同时安装 opsbox 与 opsboxctl
 opsbox

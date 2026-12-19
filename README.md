@@ -16,9 +16,9 @@ A single-user ops tool that runs on your own machine: it reads SSH keys that alr
 | Hosts | CRUD for SSH and FTP/FTPS hosts; password or SSH-key auth, host-key TOFU verification, connection test; SSH through system proxy / env vars / SOCKS5 / HTTP proxy. FTP hosts get a dedicated file manager (browse / upload / download / rename / delete) |
 | System info | One SSH session collects OS / CPU / memory / disks / network / Docker / Caddy / UFW / time and hostname; tolerant of minimal systems |
 | Base environment | One-click install of Docker + Compose, Caddy, UFW and common tools (unzip/zip/tar/rsync) on Ubuntu/Debian; idempotent with live logs |
-| App marketplace | Built-in Gitea, WireGuard, Hermes Agent, OpenMausBot, Shiqu and FTP Server; custom packages can be edited / imported / exported / deleted |
+| App marketplace | 19 built-in packages (Git, mail, VPN, blog, cloud, image hosting and more); custom packages can be edited / imported / exported / deleted |
 | Deploy | Pick a host, optional domain (IP:port when empty), port and deploy directory; renders compose, pulls the image, starts containers, runs health checks and init commands, optionally creates a Caddy site |
-| App management | Open apps over SSH tunnels, restart, download clients, clean up deployment records |
+| App management | Open apps over SSH tunnels, upgrade / rollback with compose snapshots, version history, view parameters, restart, container logs, clean up deployment records |
 | Sites | Manage Caddy sites, upload static-site zips, IP:port sites, directory browsing, IP allow-lists, access logs, UFW port sync |
 | Files | Directory tree, resumable chunked uploads for large files, folder upload, create/rename/move/copy/delete, permissions, tar download, online extraction, system-directory protection |
 | Containers | Start/stop/restart/logs/remove containers, pull and prune images, migrate the data directory, registry mirrors, volumes and networks |
@@ -117,6 +117,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `halo` | Halo 2 blog/CMS (Java): admin console at `/console`, themes and plugins; built-in H2 by default, optional PostgreSQL 16 / MySQL 8 containers via the `db_type` option |
 | `navidrome` | Navidrome music streaming server (Subsonic/OpenSubsonic); web UI plus phone apps, music files under the data dir |
 | `wordpress` | WordPress with MariaDB: the classic blog/CMS with the largest theme and plugin ecosystem, first visit runs the install wizard |
+| `lskypro` | Lsky Pro image hosting (PHP + MySQL): auto-installs and creates the admin; HTTPS with a domain, IP:port otherwise |
 | `svn` | Subversion server over HTTP (Apache httpd + mod_dav_svn, port 80 exposed on a chosen host port): auto-creates `repo`, Basic auth; repositories and global users can be managed from the app detail page (add/delete repos, add/remove users, change passwords) |
 
 ## Repository layout
@@ -154,7 +155,6 @@ The frontend is `web/app.js + styles.css + index.html`, embedded with `go:embed`
 
 ## Roadmap
 
-- App upgrade / rollback / uninstall
 - Real-domain verification of site certificates
 - Multi-host batch operations
 

@@ -34,6 +34,10 @@ A single-user ops tool that runs on your own machine: it reads SSH keys that alr
 | Hosts | App marketplace |
 | :---: | :---: |
 | ![Host list](docs/screenshots/hosts.png) | ![App marketplace](docs/screenshots/apps.png) |
+| **App list** | **Deploy wizard** |
+| ![App list](docs/screenshots/apps-list.png) | ![Deploy wizard](docs/screenshots/deploy.png) |
+| **App detail** | **Host detail** |
+| ![App detail](docs/screenshots/app-detail.png) | ![Host detail](docs/screenshots/host-detail.png) |
 
 ## Quick start
 
@@ -43,13 +47,13 @@ Grab the archive for your platform from [Releases](https://github.com/kenote/ops
 
 ```bash
 # macOS / Linux
-tar -xzf opsbox_v0.5.0_darwin_arm64.tar.gz
+tar -xzf opsbox_v0.10.0_darwin_arm64.tar.gz
 ./opsbox
 ```
 
 ```powershell
 # Windows PowerShell
-Expand-Archive opsbox_v0.5.0_windows_amd64.zip -DestinationPath .
+Expand-Archive opsbox_v0.10.0_windows_amd64.zip -DestinationPath .
 .\opsbox.exe
 ```
 

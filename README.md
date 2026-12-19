@@ -67,7 +67,8 @@ The tap lives in this repository, so point Homebrew at it explicitly:
 
 ```bash
 brew tap kenote/opsbox https://github.com/kenote/opsbox
-brew install opsbox     # installs both opsbox and opsboxctl
+brew trust kenote/opsbox   # Homebrew 7+ requires trusting third-party taps
+brew install opsbox        # installs both opsbox and opsboxctl
 opsbox
 ```
 

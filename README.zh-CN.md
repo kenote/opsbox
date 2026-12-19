@@ -65,7 +65,8 @@ Tap 就在本仓库里，需要显式指定仓库地址：
 
 ```bash
 brew tap kenote/opsbox https://github.com/kenote/opsbox
-brew install opsbox     # 同时安装 opsbox 与 opsboxctl
+brew trust kenote/opsbox   # Homebrew 7+ 需要先信任第三方 tap
+brew install opsbox        # 同时安装 opsbox 与 opsboxctl
 opsbox
 ```
 

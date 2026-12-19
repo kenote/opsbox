@@ -61,7 +61,19 @@ The macOS build is unsigned; if Gatekeeper blocks it, run `xattr -d com.apple.qu
 
 To verify a download, compare it against the `checksums.txt` on the same release page.
 
-### Option 2: build from source
+### Option 2: Homebrew (macOS / Linux)
+
+The tap lives in this repository, so point Homebrew at it explicitly:
+
+```bash
+brew tap kenote/opsbox https://github.com/kenote/opsbox
+brew install opsbox     # installs both opsbox and opsboxctl
+opsbox
+```
+
+`brew upgrade opsbox` picks up new releases. The formula downloads the prebuilt release archive for your platform.
+
+### Option 3: build from source
 
 Requires Go 1.23+ (minimum in `go.mod`). On Windows use `go build -o bin\opsbox.exe ./cmd\opsbox`; the `make` targets are macOS/Linux only.
 

@@ -59,7 +59,19 @@ macOS 未签名，首次打开若被拦截，执行一次 `xattr -d com.apple.qu
 
 如需校验下载完整性，对比同页的 `checksums.txt`。
 
-### 方式二：从源码构建
+### 方式二：Homebrew（macOS / Linux）
+
+Tap 就在本仓库里，需要显式指定仓库地址：
+
+```bash
+brew tap kenote/opsbox https://github.com/kenote/opsbox
+brew install opsbox     # 同时安装 opsbox 与 opsboxctl
+opsbox
+```
+
+之后 `brew upgrade opsbox` 即可升级；formula 会按你的平台下载对应的预编译发行包。
+
+### 方式三：从源码构建
 
 需要 Go 1.23+（`go.mod` 里的最低版本）。Windows 用 `go build -o bin\opsbox.exe ./cmd\opsbox`，`make` 目标仅适用于 macOS/Linux。
 

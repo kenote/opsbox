@@ -117,6 +117,7 @@ jobs:
       - name: regenerate formula
         run: |
           git pull --rebase --autostash origin main
+          curl -fsSL "https://github.com/kenote/opsbox/releases/download/${GITHUB_REF_NAME}/checksums.txt" -o dist/checksums.txt
           python3 scripts/gen_formula.py "${GITHUB_REF_NAME}" dist/checksums.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

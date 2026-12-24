@@ -604,7 +604,7 @@
     "压缩": "Compress",
     "还没有站点。可以反代已有服务，或添加静态站点并上传 zip。": "No sites yet. Reverse-proxy an existing service, or add a static site and upload a zip.",
     "设置镜像源": "Set mirrors",
-    "把 Docker 数据目录迁移到数据盘等新位置": "Move the Docker data directory to a new disk",
+    "把 Docker 与 containerd 数据目录迁移到数据盘等新位置": "Move the Docker and containerd data directories to a new disk",
     "设置 registry-mirrors 加速拉取镜像": "Configure registry mirrors to speed up pulls",
     "启动": "Start",
     "停止": "Stop",
@@ -836,10 +836,10 @@
     "镜像名": "Image name",
     "开始拉取": "Pull",
     "镜像名不能为空": "Image name is required",
-    "迁移容器数据目录": "Migrate Docker data directory",
+    "迁移容器数据目录": "Migrate container data directories",
     "目标目录（建议在数据盘上）": "Target directory (ideally on a data disk)",
     "下一步": "Next",
-    "迁移期间会停止 Docker；完成后自动启动原运行中的容器，旧数据保留。": "Docker stops during migration; running containers restart afterwards and old data is kept.",
+    "会同时迁移 Docker 数据目录和 containerd 数据目录（<目标>/containerd）；期间会停止 Docker 与 containerd，完成后自动启动原运行中的容器，旧数据保留。": "Migrates both the Docker and containerd data directories (containerd goes to <target>/containerd); Docker and containerd are stopped during migration and previously running containers are started afterwards. Old data is kept.",
     "目标目录必须是绝对路径": "Target directory must be an absolute path",
     "开始迁移": "Start migration",
     "读取中…": "Loading…",
@@ -915,6 +915,9 @@
   };
 
   // ---- extra translations (i18n audit) ----
+  Object.assign(EN, {
+    "会同时迁移 Docker 数据目录和 containerd 数据目录（<目标>/containerd）；期间会停止 Docker 与 containerd，完成后自动启动原运行中的容器，旧数据保留。": "Migrates both the Docker and containerd data directories (containerd goes to <target>/containerd); Docker and containerd are stopped during migration and previously running containers are started afterwards. Old data is kept.",
+  });
   Object.assign(EN, {
   "中继信息": "Relay info",
   "RustDesk 客户端连接信息": "RustDesk client connection info",
@@ -1296,7 +1299,7 @@
     [/^删除网络 (.+)？$/, (all, n) => `Delete network ${n}?`],
     [/^删除 (.+) 的 Caddy 站点文件并重载？$/, (all, d) => `Delete the Caddy site file for ${d} and reload?`],
     [/^清空 (.+) 的访问日志？$/, (all, d) => `Clear the access log for ${d}?`],
-    [/^将 Docker 数据迁移到 (.+)，期间容器会停止。继续？$/, (all, t) => `Migrate Docker data to ${t}? Containers will stop during the migration.`],
+    [/^将 Docker 与 containerd 数据迁移到 (.+)，期间容器会停止。继续？$/, (all, t) => `Migrate Docker and containerd data to ${t}? Containers will stop during the migration.`],
     [/^在 (.+) 上通过 apt 安装缺失的 git \/ unzip \/ zip \/ curl \/ wget \/ rsync \/ jq \/ p7zip 等工具。需要 root 或免密 sudo。$/, (all, h) => `Install missing tools (git / unzip / zip / curl / wget / rsync / jq / p7zip) on ${h} via apt. Requires root or passwordless sudo.`],
     [/^删除选中的 (\d+) 条规则？SSH 端口规则不在可删范围内。$/, (all, n) => `Delete ${n} selected rules? SSH port rules are excluded.`],
     [/^删除第 (\d+) 条规则？只删这一条，v4\/v6 需要分别删除。$/, (all, n) => `Delete rule #${n}? Only this one is removed; v4/v6 may need separate deletion.`],

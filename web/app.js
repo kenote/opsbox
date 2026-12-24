@@ -2402,7 +2402,7 @@ async function openDocker(hostId, mount) {
           </div>
           <div class="dk-actions">
             <button class="btn sm" data-dk="pull" title="从镜像仓库拉取镜像">下载镜像</button>
-            <button class="btn sm" data-dk="migrate" title="把 Docker 数据目录迁移到数据盘等新位置">迁移数据目录</button>
+            <button class="btn sm" data-dk="migrate" title="把 Docker 与 containerd 数据目录迁移到数据盘等新位置">迁移数据目录</button>
             <button class="btn sm" data-dk="mirror" title="设置 registry-mirrors 加速拉取镜像">设置镜像源</button>
             <button class="btn sm" data-dk="restart" title="重启 Docker 守护进程">重启 Docker</button>
             <button class="btn sm" data-dk="prune">清理悬空镜像</button>
@@ -2497,11 +2497,11 @@ async function openDocker(hostId, mount) {
         await refresh();
         return;
       } else if (op === 'migrate') {
-        const cur = await askModal({ title: '迁移容器数据目录', label: '目标目录（建议在数据盘上）', value: '/data/docker', okText: '下一步', hint: '迁移期间会停止 Docker；完成后自动启动原运行中的容器，旧数据保留。' });
+        const cur = await askModal({ title: '迁移容器数据目录', label: '目标目录（建议在数据盘上）', value: '/data/docker', okText: '下一步', hint: '会同时迁移 Docker 数据目录和 containerd 数据目录（<目标>/containerd）；期间会停止 Docker 与 containerd，完成后自动启动原运行中的容器，旧数据保留。' });
         if (cur === null) return;
         const tgt = cur.trim();
         if (!tgt.startsWith('/')) { toast('目标目录必须是绝对路径', 'bad'); return; }
-        if (!await confirmModal('迁移数据目录', `将 Docker 数据迁移到 ${tgt}，期间容器会停止。继续？`, '开始迁移', true)) return;
+        if (!await confirmModal('迁移数据目录', `将 Docker 与 containerd 数据迁移到 ${tgt}，期间容器会停止。继续？`, '开始迁移', true)) return;
         const res = await api(`/hosts/${host.id}/docker/migrate`, { method: 'POST', body: { passphrase: pp, target: tgt } });
         openTaskTerminal(res.taskId, '迁移容器数据目录', () => { refresh(); loadHostInfo(host.id, false, true, pp); });
         return;

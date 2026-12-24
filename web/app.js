@@ -2482,16 +2482,20 @@ async function openDocker(hostId, mount) {
         openTaskTerminal(res.taskId, '拉取镜像 ' + name, () => refresh());
         return;
       }
-      if (op === 'restart') {
+      if (op === 'restart' && !id) {
         if (!await confirmModal('重启 Docker', '重启期间容器会短暂中断（约几秒），确定重启？', '重启', true)) return;
         const r = await api(`/hosts/${host.id}/docker/restart`, { method: 'POST', body: { passphrase: pp } });
         toast(r.output || 'Docker 已重启', 'ok');
+        await refresh();
+        return;
       } else if (op === 'mirror') {
         const cur = await askModal({ title: '设置镜像源', label: '镜像地址（一行一个，留空清除）', value: (mirrors || []).join('\n'), okText: '保存并重启', multiline: true, hint: '每行一个 https:// 地址；保存后会重启 Docker，容器会短暂中断。' });
         if (cur === null) return;
         const list = cur.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
         const r = await api(`/hosts/${host.id}/docker/mirror`, { method: 'POST', body: { passphrase: pp, mirrors: list } });
         toast((r.mirrors || []).length ? `已保存 ${r.mirrors.length} 个镜像源` : '已清除镜像源', 'ok');
+        await refresh();
+        return;
       } else if (op === 'migrate') {
         const cur = await askModal({ title: '迁移容器数据目录', label: '目标目录（建议在数据盘上）', value: '/data/docker', okText: '下一步', hint: '迁移期间会停止 Docker；完成后自动启动原运行中的容器，旧数据保留。' });
         if (cur === null) return;

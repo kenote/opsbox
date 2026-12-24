@@ -54,6 +54,10 @@ func ensureCaddyPorts(cl *ssh.Client, needPort int, siteRoots []string) (string,
 	for _, r := range rootList {
 		fmt.Fprintf(&vols, "  -v %s:%s:ro \\\n", r, r)
 	}
+	image := strings.TrimSpace(sshx.RunSoft(cl, "docker inspect -f '{{.Config.Image}}' opsbox-caddy 2>/dev/null"))
+	if image == "" {
+		image = "caddy:2.8"
+	}
 	cmd := "set -e\n" +
 		"mkdir -p /opt/opsbox/static /opt/opsbox/logs " + strings.Join(rootList, " ") + "\n" +
 		"docker rm -f opsbox-caddy >/dev/null 2>&1 || true\n" +
@@ -63,7 +67,7 @@ func ensureCaddyPorts(cl *ssh.Client, needPort int, siteRoots []string) (string,
 		"  -v /opt/opsbox/edge:/etc/caddy/edge:ro \\\n" +
 		"  -v /opt/opsbox/logs:/var/log/caddy \\\n" +
 		vols.String() +
-		"  -v opsbox-caddy-data:/data -v opsbox-caddy-config:/config caddy:2.8\n"
+		"  -v opsbox-caddy-data:/data -v opsbox-caddy-config:/config " + fmt.Sprintf("%q", image) + "\n"
 	return sshx.Run(cl, cmd)
 }
 

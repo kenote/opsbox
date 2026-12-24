@@ -201,6 +201,9 @@
     '申请 Let\'s Encrypt 证书时使用，需为可用邮箱。': 'Used for Let\'s Encrypt; must be a reachable address.',
     '默认私钥扫描目录': 'Default key scan directory',
     'SSH 连接代理': 'SSH proxy',
+    'Caddy 镜像': 'Caddy image',
+    '留空默认 caddy:2.8；Docker Hub 不可达时可填镜像地址，如 docker.1ms.run/library/caddy:2.8': 'Leave empty to use caddy:2.8; when Docker Hub is unreachable, enter a mirror image ref such as docker.1ms.run/library/caddy:2.8',
+    '新建/重建边缘 Caddy 容器时使用；拉取失败会自动依次尝试备用镜像源。': 'Used when creating or recreating the edge Caddy container; failed pulls automatically retry with fallback mirrors.',
     '作用于所有 SSH 连接（测试、采集、部署、文件、隧道等）。无 scheme 时按 socks5 处理。':
       'Applies to all SSH connections (test, info, deploy, files, tunnels…). URLs without a scheme are treated as socks5.',
     '保存': 'Save',

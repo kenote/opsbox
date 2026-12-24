@@ -290,6 +290,13 @@ func (d *Deployer) ensureCaddy(c *ssh.Client, t *task.Task) error {
 	if email != "" {
 		caddyfile = fmt.Sprintf("{\n\temail %s\n}\n\nimport /etc/caddy/apps/*.caddy\n", email)
 	}
+	image := strings.TrimSpace(d.Store.GetSetting(context.Background(), "caddy_image", ""))
+	if image == "" {
+		image = "caddy:2.8"
+	}
+	if err := pullImageWithFallback(c, image, t); err != nil {
+		return fmt.Errorf("启动 Caddy 失败：%v\n可在「设置 → Caddy 镜像」填写可用的镜像地址，或在主机「容器 → 设置镜像源」配置镜像源后重试", err)
+	}
 	t.Log("准备 Caddy 网关…")
 	ensure := fmt.Sprintf(`set -e
 mkdir -p %q %q %q
@@ -305,10 +312,10 @@ if ! docker inspect opsbox-caddy >/dev/null 2>&1; then
   docker run -d --name opsbox-caddy --restart unless-stopped --network host \
     -v %q:/etc/caddy/Caddyfile:ro -v %q:/etc/caddy/apps \
     -v %q:/opt/opsbox/static:ro \
-    -v opsbox-caddy-data:/data -v opsbox-caddy-config:/config caddy:2.8
+    -v opsbox-caddy-data:/data -v opsbox-caddy-config:/config %s
 elif [ "$(docker inspect -f '{{.State.Status}}' opsbox-caddy 2>/dev/null)" != "running" ]; then
   docker restart opsbox-caddy >/dev/null 2>&1 || true
-fi`, edge, edge+"/apps", remoteRoot+"/static", edge+"/Caddyfile", caddyfile, edge+"/Caddyfile", edge+"/apps", remoteRoot+"/static")
+fi`, edge, edge+"/apps", remoteRoot+"/static", edge+"/Caddyfile", caddyfile, edge+"/Caddyfile", edge+"/apps", remoteRoot+"/static", shellQuote(image))
 	if err := streamCmd(c, ensure, t); err != nil {
 		return fmt.Errorf("启动 Caddy 失败：%v", err)
 	}

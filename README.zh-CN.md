@@ -45,13 +45,13 @@
 
 ```bash
 # macOS / Linux
-tar -xzf opsbox_v0.10.2_darwin_arm64.tar.gz
+tar -xzf opsbox_v0.10.3_darwin_arm64.tar.gz
 ./opsbox
 ```
 
 ```powershell
 # Windows PowerShell
-Expand-Archive opsbox_v0.10.2_windows_amd64.zip -DestinationPath .
+Expand-Archive opsbox_v0.10.3_windows_amd64.zip -DestinationPath .
 .\opsbox.exe
 ```
 

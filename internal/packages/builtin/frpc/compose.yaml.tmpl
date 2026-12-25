@@ -2,6 +2,7 @@ services:
   frpc:
     image: '{{ .Image }}'
     container_name: '{{ .Container }}'
+    network_mode: host
     labels:
       opsbox.managed: "true"
     restart: unless-stopped

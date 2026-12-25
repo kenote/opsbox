@@ -671,6 +671,7 @@ func TestFRPCRender(t *testing.T) {
 	for _, want := range []string{
 		"image: 'snowdreamtech/frpc:0.72.0-alpine'",
 		"container_name: 'opsbox-frpc'",
+		"network_mode: host",
 		`serverAddr = "203.0.113.10"`,
 		"serverPort = 7000",
 		`auth.token = "tok-abc_123"`,
@@ -693,6 +694,20 @@ func TestFRPCRender(t *testing.T) {
 	}
 	if strings.Count(out, "[[proxies]]") != 3 {
 		t.Errorf("应生成 3 个代理块\n%s", out)
+	}
+	outUDP, err := p.Render(RenderCtx{Port: 0, Host: "10.0.0.5", Container: p.Container, Image: p.Image, Params: map[string]string{
+		"server_addr": "203.0.113.10", "server_port": "7000", "auth_token": "tok-abc_123",
+		"proxy_name": "WireGuard", "local_ip": "127.0.0.1", "local_port": "51820", "remote_port": "51820",
+		"proxy_type": "udp", "extra_proxies": "dns 127.0.0.1 53 5353 udp",
+	}})
+	if err != nil {
+		t.Fatalf("渲染 frpc(udp) 失败: %v", err)
+	}
+	if strings.Count(outUDP, `type = "udp"`) != 2 {
+		t.Errorf("主代理与 extra 代理都应输出 udp 类型\n%s", outUDP)
+	}
+	if strings.Count(outUDP, `type = "tcp"`) != 0 {
+		t.Errorf("不应出现 tcp 类型\n%s", outUDP)
 	}
 }
 

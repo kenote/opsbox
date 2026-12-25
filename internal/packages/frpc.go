@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// frpcProxy 是 frpc.toml 中的一个 [[proxies]]（目前统一支持 TCP）。
+// frpcProxy 是 frpc.toml 中的一个 [[proxies]]（支持 TCP / UDP）。
 type frpcProxy struct {
 	Name       string
+	ProxyType  string
 	LocalIP    string
 	LocalPort  int
 	RemotePort int
@@ -28,10 +29,13 @@ func (c RenderCtx) FRPCProxies() string {
 func (c RenderCtx) frpcProxyBlocks() [][]string {
 	var out [][]string
 	add := func(p frpcProxy) {
+		if p.ProxyType != "udp" {
+			p.ProxyType = "tcp"
+		}
 		out = append(out, []string{
 			"[[proxies]]",
 			`name = "` + p.Name + `"`,
-			`type = "tcp"`,
+			`type = "` + p.ProxyType + `"`,
 			`localIP = "` + p.LocalIP + `"`,
 			"localPort = " + strconv.Itoa(p.LocalPort),
 			"remotePort = " + strconv.Itoa(p.RemotePort),
@@ -49,7 +53,7 @@ func (c RenderCtx) frpcProxyBlocks() [][]string {
 		if lp, err := strconv.Atoi(strings.TrimSpace(c.Params["local_port"])); err == nil {
 			if rp, err := strconv.Atoi(strings.TrimSpace(c.Params["remote_port"])); err == nil {
 				if validFRPCPort(lp) && validFRPCPort(rp) {
-					add(frpcProxy{Name: name, LocalIP: localIP, LocalPort: lp, RemotePort: rp})
+					add(frpcProxy{Name: name, ProxyType: frpcProxyType(c.Params["proxy_type"]), LocalIP: localIP, LocalPort: lp, RemotePort: rp})
 				}
 			}
 		}
@@ -63,11 +67,15 @@ func (c RenderCtx) frpcProxyBlocks() [][]string {
 		var p frpcProxy
 		switch len(f) {
 		case 3:
-			p = frpcProxy{Name: f[0], LocalIP: "127.0.0.1"}
+			p = frpcProxy{Name: f[0], ProxyType: "tcp", LocalIP: "127.0.0.1"}
 			p.LocalPort, _ = strconv.Atoi(f[1])
 			p.RemotePort, _ = strconv.Atoi(f[2])
 		case 4:
-			p = frpcProxy{Name: f[0], LocalIP: f[1]}
+			p = frpcProxy{Name: f[0], ProxyType: "tcp", LocalIP: f[1]}
+			p.LocalPort, _ = strconv.Atoi(f[2])
+			p.RemotePort, _ = strconv.Atoi(f[3])
+		case 5:
+			p = frpcProxy{Name: f[0], ProxyType: frpcProxyType(f[4]), LocalIP: f[1]}
 			p.LocalPort, _ = strconv.Atoi(f[2])
 			p.RemotePort, _ = strconv.Atoi(f[3])
 		default:
@@ -86,3 +94,10 @@ func (c RenderCtx) frpcProxyBlocks() [][]string {
 }
 
 func validFRPCPort(p int) bool { return p > 0 && p < 65536 }
+
+func frpcProxyType(s string) string {
+	if strings.EqualFold(strings.TrimSpace(s), "udp") {
+		return "udp"
+	}
+	return "tcp"
+}

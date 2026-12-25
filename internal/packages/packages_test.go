@@ -606,7 +606,7 @@ func TestFrpsRender(t *testing.T) {
 		t.Fatalf("渲染 frps 失败: %v", err)
 	}
 	for _, want := range []string{
-		"image: 'snowdreamtech/frps:latest'",
+		"image: 'snowdreamtech/frps:0.72.0-alpine'",
 		"container_name: 'opsbox-frps'",
 		"bindPort = 7000",
 		`auth.token = "tok-abc_123"`,
@@ -640,7 +640,7 @@ func TestFRPCRender(t *testing.T) {
 		t.Fatalf("渲染 frpc 失败: %v", err)
 	}
 	for _, want := range []string{
-		"image: 'snowdreamtech/frpc:latest'",
+		"image: 'snowdreamtech/frpc:0.72.0-alpine'",
 		"container_name: 'opsbox-frpc'",
 		`serverAddr = "203.0.113.10"`,
 		"serverPort = 7000",

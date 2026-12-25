@@ -198,7 +198,17 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 		}
 	}
 	t.Log("拉取镜像（首次可能较慢）…")
-	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dir)), t); err != nil {
+	skipPull := false
+	if pkg.Image != "" {
+		have := sshx.RunSoft(client, fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 && echo HAVE || echo MISSING", shellQuote(pkg.Image)))
+		if strings.TrimSpace(have) == "HAVE" {
+			skipPull = true
+			t.Logf("本机已有镜像 %s，跳过拉取", pkg.Image)
+		}
+	}
+	if skipPull {
+		// 镜像已存在，直接启动；离线/镜像源不稳定时也能部署。
+	} else if err := streamCmd(client, fmt.Sprintf("cd %s && timeout 900 docker compose pull", shellQuote(dir)), t); err != nil {
 		// 离线或镜像仓库不可达时，退回本机已缓存的镜像，避免把“网络问题”当成“部署失败”。
 		if pkg.Image != "" {
 			have := sshx.RunSoft(client, fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 && echo HAVE || echo MISSING", shellQuote(pkg.Image)))
@@ -206,6 +216,8 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 				t.Logf("拉取失败，使用本机已有镜像 %s", pkg.Image)
 			} else if pkg.Registry != "" && strings.TrimSpace(params["registry_token"]) == "" {
 				return fmt.Errorf("拉取镜像失败：该应用使用私有镜像（%s），请在部署参数里填写「镜像仓库 Token」（GitHub PAT，勾选 read:packages）", pkg.Registry)
+			} else if strings.Contains(err.Error(), "status 124") {
+				return fmt.Errorf("拉取镜像超时（10 分钟）：镜像源不可用或网络太慢，请稍后重试，或在主机的「容器」里更换镜像源")
 			} else {
 				return fmt.Errorf("拉取镜像失败：%v", err)
 			}
@@ -866,12 +878,14 @@ func (d *Deployer) upgradeRun(ctx context.Context, dep *store.Deployment, host *
 	}
 
 	t.Log("拉取新镜像…")
-	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dep.Dir)), t); err != nil {
-		have := sshx.RunSoft(client, fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 && echo HAVE || echo MISSING", shellQuote(image)))
-		if !strings.Contains(have, "HAVE") {
-			return fmt.Errorf("拉取镜像失败：%v", err)
+	haveImage := strings.TrimSpace(sshx.RunSoft(client, fmt.Sprintf("docker image inspect %s >/dev/null 2>&1 && echo HAVE || echo MISSING", shellQuote(image))))
+	if strings.Contains(haveImage, "HAVE") {
+		t.Logf("本机已有镜像 %s，跳过拉取", image)
+	} else if err := streamCmd(client, fmt.Sprintf("cd %s && timeout 900 docker compose pull", shellQuote(dep.Dir)), t); err != nil {
+		if strings.Contains(err.Error(), "status 124") {
+			return fmt.Errorf("拉取镜像超时（10 分钟）：镜像源不可用或网络太慢，请稍后重试，或在主机的「容器」里更换镜像源")
 		}
-		t.Logf("拉取失败，使用本机已有镜像 %s", image)
+		return fmt.Errorf("拉取镜像失败：%v", err)
 	}
 	t.Log("重建容器…")
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
@@ -963,7 +977,7 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 		return err
 	}
 	t.Log("重建容器…")
-	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose pull", shellQuote(dep.Dir)), t); err != nil {
+	if err := streamCmd(client, fmt.Sprintf("cd %s && timeout 900 docker compose pull", shellQuote(dep.Dir)), t); err != nil {
 		t.Logf("拉取失败，继续尝试本机镜像：%v", err)
 	}
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {

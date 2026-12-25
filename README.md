@@ -126,7 +126,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `webtop` | LinuxServer Webtop (XFCE) browser desktop over HTTPS; ~2 GB image, recommended 4 GB+ RAM |
 | `mail` | Mailu mail server (2.0.38): inbound SMTP/IMAP, Roundcube webmail, admin UI; outbound via your SMTP relay (for VPS with port 25 blocked); reuses the OpsBox Caddy certificate |
 | `frps` | frp reverse proxy server (snowdreamtech/frps 0.72.0); frpc connects on bindPort, dashboard is bound to 127.0.0.1 (SSH tunnel or domain) |
-| `frpc` | frp client (snowdreamtech/frpc 0.72.0); deploy on an internal host to expose local ports through frps |
+| `frpc` | frp client (snowdreamtech/frpc 0.72.0, host network); deploy on an internal host to expose local TCP/UDP ports through frps |
 | `halo` | Halo 2 blog/CMS (Java): admin console at `/console`, themes and plugins; built-in H2 by default, optional PostgreSQL 16 / MySQL 8 containers via the `db_type` option |
 | `navidrome` | Navidrome music streaming server (Subsonic/OpenSubsonic); web UI plus phone apps, music files under the data dir |
 | `wordpress` | WordPress with MariaDB: the classic blog/CMS with the largest theme and plugin ecosystem, first visit runs the install wizard |

@@ -1,9 +1,9 @@
 name: frpc
 title: frpc
-version: "latest"
+version: "0.72.0"
 category: 网络 / 内网穿透
 description: frp 客户端（snowdreamtech/frpc 镜像），部署在内网机器上，把本机端口通过公网 VPS 上的 frps 暴露出去；填好 frps 地址、通信端口、Token 与端口映射即可，容器只主动外连，不需要域名与入口端口。
-image: snowdreamtech/frpc:latest
+image: snowdreamtech/frpc:0.72.0-alpine
 container: opsbox-frpc
 port: 0
 needs_domain: false

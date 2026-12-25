@@ -1,9 +1,9 @@
 name: frps
 title: frps
-version: "latest"
+version: "0.72.0"
 category: 网络 / 内网穿透
 description: 基于 fatedier/frp 的 frps 服务端（snowdreamtech/frps 镜像），用于把内网设备的端口通过公网 VPS 暴露出去；使用宿主机网络，frpc 映射的 remotePort 直接对外暴露（需自行在 UFW/云安全组放行）；通信端口需放行，仪表盘仅监听 127.0.0.1，用 SSH 隧道或绑定域名访问。
-image: snowdreamtech/frps:latest
+image: snowdreamtech/frps:0.72.0-alpine
 container: opsbox-frps
 port: 7500
 needs_domain: false

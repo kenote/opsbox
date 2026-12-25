@@ -26,6 +26,39 @@ params:
   - key: default_dns
     label: 客户端默认 DNS
     default: 1.1.1.1
+  - key: wg_default_address
+    label: 客户端内网地址段
+    default: 10.8.0.x
+    help: 客户端分配到的地址格式末尾用 x，例如 10.8.0.x；改这里会改变服务端 Address（10.8.0.1/24）
+    pattern: ^[0-9]+\.[0-9]+\.[0-9]+\.x$
+  - key: wg_allowed_ips
+    label: 客户端 AllowedIPs
+    default: 0.0.0.0/0,::/0
+    help: 客户端默认路由；全流量填 0.0.0.0/0,::/0，只走内网可填 10.8.0.0/24 或 192.168.1.0/24,10.8.0.0/24
+  - key: wg_mtu
+    label: MTU（可选）
+    help: 留空使用默认；网络丢包或速度异常时可试 1420 / 1380 / 1280
+    pattern: ^[0-9]{3,5}$
+  - key: wg_persistent_keepalive
+    label: 客户端 PersistentKeepalive（秒）
+    default: "25"
+    pattern: ^[0-9]{1,4}$
+  - key: wg_device
+    label: 出口网卡
+    default: eth0
+    help: 一般保持 eth0；PostUp 的 NAT 规则会按它做 MASQUERADE
+  - key: wg_pre_up
+    label: PreUp 指令（可选）
+    help: 写入 wg0.conf 的 PreUp；不要包含单引号
+  - key: wg_post_up
+    label: PostUp 指令（可选）
+    help: 写入 wg0.conf 的 PostUp，留空使用 wg-easy 默认 NAT 规则；不要包含单引号
+  - key: wg_pre_down
+    label: PreDown 指令（可选）
+    help: 写入 wg0.conf 的 PreDown；不要包含单引号
+  - key: wg_post_down
+    label: PostDown 指令（可选）
+    help: 写入 wg0.conf 的 PostDown，留空使用 wg-easy 默认清理规则；不要包含单引号
   - key: data_dir
     label: 数据目录（可选）
     help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/app）把数据放到指定目录

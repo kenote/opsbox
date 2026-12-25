@@ -88,9 +88,38 @@ func TestWireGuardRender(t *testing.T) {
 		`NET_ADMIN`,
 		`wireguard-data:/etc/wireguard`,
 		`PASSWORD: 'pw'`,
+		`WG_DEFAULT_ADDRESS: '10.8.0.x'`,
+		`WG_ALLOWED_IPS: '0.0.0.0/0,::/0'`,
+		`WG_PERSISTENT_KEEPALIVE: '25'`,
+		`WG_DEVICE: 'eth0'`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("渲染结果缺少 %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "WG_MTU:") || strings.Contains(out, "WG_POST_UP:") {
+		t.Errorf("未填高级选项时不应出现对应环境变量\n%s", out)
+	}
+	params2 := map[string]string{
+		"wg_host": "1.2.3.4", "admin_password": "pw",
+		"wg_mtu": "1420", "wg_allowed_ips": "10.8.0.0/24",
+		"wg_post_up": "iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o eth0 -j MASQUERADE",
+	}
+	params2, err = p.ResolveParams(params2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out2, err := p.Render(RenderCtx{Port: 51821, Image: p.Image, Container: p.Container, Params: params2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`WG_MTU: '1420'`,
+		`WG_ALLOWED_IPS: '10.8.0.0/24'`,
+		`WG_POST_UP: 'iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o eth0 -j MASQUERADE'`,
+	} {
+		if !strings.Contains(out2, want) {
+			t.Errorf("高级选项渲染缺少 %q\n%s", want, out2)
 		}
 	}
 }

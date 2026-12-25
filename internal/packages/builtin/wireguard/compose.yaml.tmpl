@@ -13,9 +13,16 @@ services:
       PASSWORD: '{{ .P "admin_password" }}'
       WG_PORT: '{{ .P "wg_port" }}'
       WG_DEFAULT_DNS: '{{ .P "default_dns" }}'
-      WG_DEFAULT_ADDRESS: '10.8.0.x'
-      WG_PERSISTENT_KEEPALIVE: '25'
-      PORT: '51821'
+      WG_DEFAULT_ADDRESS: '{{ .P "wg_default_address" }}'
+      WG_ALLOWED_IPS: '{{ .P "wg_allowed_ips" }}'
+      WG_PERSISTENT_KEEPALIVE: '{{ .P "wg_persistent_keepalive" }}'
+      WG_DEVICE: '{{ .P "wg_device" }}'
+{{ if .P "wg_mtu" }}      WG_MTU: '{{ .P "wg_mtu" }}'
+{{ end }}{{ if .P "wg_pre_up" }}      WG_PRE_UP: '{{ .P "wg_pre_up" }}'
+{{ end }}{{ if .P "wg_post_up" }}      WG_POST_UP: '{{ .P "wg_post_up" }}'
+{{ end }}{{ if .P "wg_pre_down" }}      WG_PRE_DOWN: '{{ .P "wg_pre_down" }}'
+{{ end }}{{ if .P "wg_post_down" }}      WG_POST_DOWN: '{{ .P "wg_post_down" }}'
+{{ end }}      PORT: '51821'
       LANG: zh
     volumes:
       - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/etc/wireguard"{{ else }}"wireguard-data:/etc/wireguard"{{ end }}

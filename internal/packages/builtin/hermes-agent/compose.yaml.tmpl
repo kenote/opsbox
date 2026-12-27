@@ -7,12 +7,14 @@ services:
     restart: unless-stopped
     command: gateway run
     mem_limit: 2g
-    ports:
-      - '127.0.0.1:{{ .Port }}:9119'
+    # 网关的 Webapp / 客户端私有 API 固定监听容器内 127.0.0.1:9120，
+    # 桌面客户端的 SSH attach 需要访问宿主 127.0.0.1:9120；用 host 网络
+    # 让 9119（Dashboard）与 9120（网关 API）都只监听在宿主回环上。
+    network_mode: host
     environment:
       HERMES_DASHBOARD: '1'
-      HERMES_DASHBOARD_HOST: '0.0.0.0'
-      HERMES_DASHBOARD_PORT: '9119'
+      HERMES_DASHBOARD_HOST: '127.0.0.1'
+      HERMES_DASHBOARD_PORT: '{{ .Port }}'
       HERMES_DASHBOARD_BASIC_AUTH_USERNAME: '{{ .P "dashboard_user" }}'
       HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: '{{ .P "dashboard_password" }}'
       HERMES_DASHBOARD_BASIC_AUTH_SECRET: '{{ .P "dashboard_secret" }}'

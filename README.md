@@ -116,7 +116,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `gitea` | Lightweight Git hosting; uses HTTPS with a domain, IP:port otherwise |
 | `joplin` | Self-hosted Joplin sync server (PostgreSQL); point the Joplin apps at its URL |
 | `wireguard` | WireGuard + wg-easy web UI; no domain needed, open it over an SSH tunnel |
-| `hermes-agent` | Nous Research Hermes Agent; defaults to DeepSeek, can be switched to OpenRouter |
+| `hermes-agent` | Nous Research Hermes Agent; host network, Dashboard on 127.0.0.1:9119 and gateway/client API on 127.0.0.1:9120; defaults to DeepSeek, can be switched to OpenRouter |
 | `shiqu` | Shiqu personal cloud drive: api + downloader + PostgreSQL |
 | `ftp` | Lightweight vsftpd with a web-managed user list |
 | `openbot` | Nightly Labs OpenBot AI agent server (Electron); no web UI — log in with `docker exec -it opsbox-openbot openbot login` |

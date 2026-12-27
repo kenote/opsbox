@@ -142,7 +142,9 @@ func TestHermesAgentRender(t *testing.T) {
 	}
 	for _, want := range []string{
 		`nousresearch/hermes-agent:latest`,
-		`127.0.0.1:9119:9119`,
+		`network_mode: host`,
+		`HERMES_DASHBOARD_HOST: '127.0.0.1'`,
+		`HERMES_DASHBOARD_PORT: '9119'`,
 		`HERMES_DASHBOARD: '1'`,
 		`HERMES_DASHBOARD_BASIC_AUTH_USERNAME: 'admin'`,
 		`hermes-data:/opt/data`,
@@ -167,8 +169,11 @@ func TestHermesAgentNoDomain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `127.0.0.1:9119:9119`) {
-		t.Errorf("无域名时应只绑定 127.0.0.1\n%s", out)
+	if !strings.Contains(out, `network_mode: host`) || strings.Contains(out, "ports:") {
+		t.Errorf("应使用 host 网络且不再声明 ports 映射（避免 9120 丢失）\n%s", out)
+	}
+	if !strings.Contains(out, `HERMES_DASHBOARD_HOST: '127.0.0.1'`) {
+		t.Errorf("Dashboard 应只监听 127.0.0.1\n%s", out)
 	}
 	if !strings.Contains(out, `HERMES_DASHBOARD: '1'`) {
 		t.Errorf("dashboard 未启用\n%s", out)

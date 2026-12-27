@@ -148,8 +148,8 @@
     '端口 3000': 'Port 3000',
     '部署到 VPS': 'Deploy to VPS',
     '导出': 'Export',
-    'NousResearch 的通用 AI Agent，内置 Web Dashboard 与网关，支持工具调用、技能、记忆与多平台接入；数据持久化在独立数据卷。':
-      'NousResearch general-purpose AI agent with web dashboard and gateway, tool calls, skills, memory and multi-platform access; data persists in a dedicated volume.',
+    'NousResearch 的通用 AI Agent，内置 Web Dashboard（9119）与网关（9120，桌面客户端 SSH attach 使用），支持工具调用、技能、记忆与多平台接入；使用 host 网络并只监听 127.0.0.1，数据持久化在独立数据卷。':
+      'NousResearch general-purpose AI agent with a built-in Web Dashboard (9119) and gateway (9120, used by the desktop client SSH attach); tool calls, skills, memory and multi-platform access; uses host networking and listens on 127.0.0.1 only; data persists in a dedicated volume.',
     '约 2048 MB 内存': '~2048 MB RAM',
     '端口 9119': 'Port 9119',
     'AI 助手': 'AI assistant',
@@ -1047,7 +1047,8 @@
   "网络 / VPN": "Network / VPN",
   "轻量 vsftpd（Alpine，多架构），给 VPS 提供 FTP 上传下载；被动端口 30000-30009。部署后可在「主机」里添加 FTP 主机直接纳管文件。": "Lightweight vsftpd (Alpine, multi-arch) for FTP uploads and downloads on your VPS; passive ports 30000-30009. After deploying, add an FTP host to manage files directly.",
   "轻量 Git 托管，含 Web 界面、Issues 与 Actions；数据存本机 SQLite，可挂到任意 VPS。": "Lightweight Git hosting with web UI, issues and Actions; data stored in local SQLite, deployable to any VPS.",
-  "NousResearch 的通用 AI Agent，内置 Web Dashboard 与网关，支持工具调用、技能、记忆与多平台接入；数据持久化在独立数据卷。": "NousResearch's general-purpose AI agent with a built-in web dashboard and gateway; tool calls, skills, memory and multi-platform access; data persisted in a dedicated volume.",
+  "NousResearch 的通用 AI Agent，内置 Web Dashboard（9119）与网关（9120，桌面客户端 SSH attach 使用），支持工具调用、技能、记忆与多平台接入；使用 host 网络并只监听 127.0.0.1，数据持久化在独立数据卷。": "NousResearch's general-purpose AI agent with a built-in Web Dashboard (9119) and gateway (9120, used by the desktop client SSH attach); tool calls, skills, memory and multi-platform access; uses host networking and listens on 127.0.0.1 only; data persisted in a dedicated volume.",
+  "登录 Web 管理界面（127.0.0.1:9119，可用 OpsBox SSH 隧道访问）的用户名": "Username for the web dashboard (127.0.0.1:9119, reachable via the OpsBox SSH tunnel)",
   "自托管 Joplin 同步服务，桌面端/手机端把同步目标指向它；数据存 PostgreSQL，可挂任意 VPS。": "Self-hosted Joplin sync server for desktop and mobile clients; data stored in PostgreSQL, deployable to any VPS.",
   "Nightly Labs 的开源个人 AI 代理服务器（Electron 容器）。不提供网页界面，首次部署后需在 VPS 执行 docker exec -it opsbox-openbot openbot login 登录账号，再用 openbot.run/app 或手机端连接。": "Nightly Labs' open-source personal AI agent server (Electron container). No web UI: after deploying, run docker exec -it opsbox-openbot openbot login on the VPS, then connect via openbot.run/app or the mobile app.",
   "开源自托管的 AI 助手与多 Bot 聊天工作台；自带配对登录，可接入 Claude Code、Codex 等 agent 引擎。": "Open-source self-hosted AI assistant and multi-bot chat workspace with pairing login; connects to Claude Code, Codex and other agent engines.",

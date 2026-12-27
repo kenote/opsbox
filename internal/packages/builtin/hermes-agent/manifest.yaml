@@ -2,7 +2,7 @@ name: hermes-agent
 title: Hermes Agent
 version: latest
 category: AI / Agent
-description: NousResearch 的通用 AI Agent，内置 Web Dashboard 与网关，支持工具调用、技能、记忆与多平台接入；数据持久化在独立数据卷。
+description: NousResearch 的通用 AI Agent，内置 Web Dashboard（9119）与网关（9120，桌面客户端 SSH attach 使用），支持工具调用、技能、记忆与多平台接入；使用 host 网络并只监听 127.0.0.1，数据持久化在独立数据卷。
 image: nousresearch/hermes-agent:latest
 container: opsbox-hermes-agent
 port: 9119
@@ -12,7 +12,7 @@ params:
   - key: dashboard_user
     label: Dashboard 用户名
     default: admin
-    help: 登录 Web 管理界面的用户名
+    help: 登录 Web 管理界面（127.0.0.1:9119，可用 OpsBox SSH 隧道访问）的用户名
   - key: dashboard_password
     label: Dashboard 密码
     required: true

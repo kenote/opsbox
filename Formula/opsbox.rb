@@ -1,28 +1,28 @@
 class Opsbox < Formula
   desc "Local ops console for managing VPS hosts, apps, sites, files and firewalls"
   homepage "https://github.com/kenote/opsbox"
-  version "0.10.11"
+  version "0.10.12"
   license "MIT"
 
   on_macos do
     on_arm do
       url "https://github.com/kenote/opsbox/releases/download/v#{version}/opsbox_v#{version}_darwin_arm64.tar.gz"
-      sha256 "c713bcb7a84ce1e6710ca1a6ad63b54462502b843649d81791b95ad2c630ee7e"
+      sha256 "be515d00dc542b58821cb3f016bceb17b8bcc36d1b8db00f6e2101286dfa007a"
     end
     on_intel do
       url "https://github.com/kenote/opsbox/releases/download/v#{version}/opsbox_v#{version}_darwin_amd64.tar.gz"
-      sha256 "2e3b0dab71128293b9db41b4512a7f7d3cb6786801e1aae62bc01b843cff8c92"
+      sha256 "2e1d0d9a60eb231ea5358a126a61fd66b9dc001ef8cc313a8fa831bdc977acf3"
     end
   end
 
   on_linux do
     on_arm do
       url "https://github.com/kenote/opsbox/releases/download/v#{version}/opsbox_v#{version}_linux_arm64.tar.gz"
-      sha256 "d78169fa8334cca95ad5f8f377d73d9ca7f9e13097966c1ba559a12725932348"
+      sha256 "cb8a0ebd43e47249b079d3b9991fe73f58aa4be86e02439e9cb8373ed4deff18"
     end
     on_intel do
       url "https://github.com/kenote/opsbox/releases/download/v#{version}/opsbox_v#{version}_linux_amd64.tar.gz"
-      sha256 "fa6f2fc765f1685b581920186e6e5dba9d97caa7630f08035b306513f58d4673"
+      sha256 "474ce7d84721ce70baeb4eb4a947482677bfbc94e3e5a93b817229312fab9ca5"
     end
   end
 

@@ -61,6 +61,7 @@ type Manifest struct {
 	Port           int      `yaml:"port" json:"port"`
 	NeedsDomain    bool     `yaml:"needs_domain" json:"needsDomain"`
 	OptionalDomain bool     `yaml:"optional_domain" json:"optionalDomain"`
+	PublicPort     bool     `yaml:"public_port" json:"publicPort,omitempty"` // 不走域名，直接 IP:端口 访问
 	MemoryMB       int      `yaml:"memory_mb" json:"memoryMb"`
 	Params         []Param  `yaml:"params" json:"params"`
 	Health         Health   `yaml:"health" json:"health"`

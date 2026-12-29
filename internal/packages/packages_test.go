@@ -1082,7 +1082,7 @@ func Test3xUIRender(t *testing.T) {
 	if err != nil {
 		t.Fatalf("找不到 3x-ui 包: %v", err)
 	}
-	if p.NeedsDomain || !p.OptionalDomain || p.Port != 2053 || p.Container != "opsbox-3x-ui" || p.Health.Type != "http" || p.Health.Path != "/" {
+	if p.NeedsDomain || p.OptionalDomain || !p.PublicPort || p.Port != 2053 || p.Container != "opsbox-3x-ui" || p.Health.Type != "http" || p.Health.Path != "/" {
 		t.Fatalf("3x-ui 元数据错误: %+v", p)
 	}
 	out, err := p.Render(RenderCtx{Port: 2053, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "admin", "panel_password": "pw12345678"}})
@@ -1093,12 +1093,15 @@ func Test3xUIRender(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(out), &parsed); err != nil {
 		t.Fatalf("3x-ui compose 不是合法 YAML: %v\n%s", err, out)
 	}
+	if joined := strings.Join(p.Post, "\n"); !strings.Contains(joined, "ufw allow {{ .Port }}/tcp") {
+		t.Errorf("3x-ui post 缺少防火墙放行命令: %s", joined)
+	}
 	for _, want := range []string{
 		"image: 'ghcr.io/mhsanaei/3x-ui:v3.13.0'",
 		"container_name: 'opsbox-3x-ui'",
 		"network_mode: host",
 		"NET_ADMIN",
-		"-port 2053 -listenIP 127.0.0.1 -webBasePath /",
+		"-port 2053 -listenIP 0.0.0.0 -webBasePath /",
 		"-username 'admin' -password 'pw12345678'",
 		"exec /app/DockerEntrypoint.sh",
 		"3xui-data:/etc/x-ui",

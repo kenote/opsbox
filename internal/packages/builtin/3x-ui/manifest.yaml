@@ -1,0 +1,33 @@
+name: 3x-ui
+title: 3x-ui
+version: "3.13.0"
+category: 网络 / 代理
+description: 3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络，面板仅监听 127.0.0.1，可绑定域名由 Caddy 提供 HTTPS 或走 SSH 隧道访问；代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。
+image: ghcr.io/mhsanaei/3x-ui:v3.13.0
+container: opsbox-3x-ui
+port: 2053
+needs_domain: false
+optional_domain: true
+memory_mb: 512
+params:
+  - key: panel_user
+    label: 面板用户名
+    default: admin
+    required: true
+    help: 登录 3x-ui 面板（127.0.0.1:端口 或绑定的域名）时使用
+    pattern: ^[A-Za-z0-9._-]{1,32}$
+  - key: panel_password
+    label: 面板密码
+    secret: true
+    generate: true
+    required: true
+    help: 自动生成；只允许字母、数字、点、下划线、@、#、%、+、短横线（8-64 位）
+    pattern: ^[A-Za-z0-9._@#%+-]{8,64}$
+  - key: data_dir
+    label: 数据目录（可选）
+    help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/3x-ui）把面板数据库放到该目录
+    pattern: ^/.*
+health:
+  type: http
+  path: /
+  timeout_seconds: 180

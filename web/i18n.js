@@ -1246,6 +1246,14 @@
     "经典开源建站程序，主题与插件生态最丰富；自带 MySQL 数据库（MariaDB），首次访问进入安装向导。": "Classic open-source site builder with the richest theme and plugin ecosystem; comes with a built-in MySQL (MariaDB) database; the first visit opens the install wizard.",
     "自动生成，WordPress 与内置数据库之间的连接密码": "Generated automatically; password between WordPress and its built-in database",
   });
+  Object.assign(EN, {
+    '网络 / 代理': 'Network / Proxy',
+    '面板用户名': 'Panel username',
+    '面板密码': 'Panel password',
+    '登录 3x-ui 面板（127.0.0.1:端口 或绑定的域名）时使用': 'Used to sign in to the 3x-ui panel (127.0.0.1:port or a bound domain)',
+    '留空使用 Docker 卷；填绝对路径（如 /mnt/data/3x-ui）把面板数据库放到该目录': 'Leave empty to use a Docker volume; enter an absolute path (e.g. /mnt/data/3x-ui) to store the panel database there',
+    '3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络，面板仅监听 127.0.0.1，可绑定域名由 Caddy 提供 HTTPS 或走 SSH 隧道访问；代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。': '3x-ui is an Xray panel supporting VLESS / VMess / Trojan / Shadowsocks / Reality and more. It uses host networking; the panel listens on 127.0.0.1 only and can be bound to a domain via Caddy HTTPS or reached through an SSH tunnel. Open proxy inbound ports yourself in the firewall / cloud security group (avoid Caddy’s 80/443 — prefer a high port such as 8443).',
+  });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
     '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',

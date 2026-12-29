@@ -226,7 +226,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 		}
 	}
 	t.Log("启动容器…")
-	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dir)), t); err != nil {
+	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans --force-recreate", shellQuote(dir)), t); err != nil {
 		return fmt.Errorf("启动失败：%v", err)
 	}
 
@@ -681,8 +681,8 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 					}
 				}
 			}
-			// 用 up -d 而不是 restart：compose 文件（environment/镜像/端口等）改动后
-			// 只有 up -d 才会按新配置重建容器，restart 只是在旧容器里停起进程。
+			// 用 up -d --force-recreate 而不是 restart：compose 文件（environment/镜像/端口等）改动后
+			// 需要重建容器；也顺便重跑入口脚本，把容器内被手动改掉的配置（如 3x-ui 面板端口）恢复为部署参数。
 			if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dir)), t); err != nil {
 				return err
 			}

@@ -135,6 +135,14 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	if dir == "" {
 		dir = path.Join("/opt/opsbox/apps", pkg.DefaultDirName())
 	}
+	if deps, derr := s.Store.ListDeployments(r.Context(), req.HostID); derr == nil {
+		for _, d := range deps {
+			if d.Dir == dir {
+				writeErr(w, http.StatusBadRequest, "部署目录已被另一个部署记录占用（"+d.PkgTitle+"，记录 ID "+d.ID+"），请先删除旧记录或改用其他部署目录")
+				return
+			}
+		}
+	}
 	params, err := pkg.ResolveParams(req.Params)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())

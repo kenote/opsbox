@@ -15,7 +15,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        /app/x-ui setting -username '{{ .P "panel_user" }}' -password '{{ .P "panel_password" }}' -port {{ .Port }} -listenIP 127.0.0.1 -webBasePath / >/tmp/opsbox-init.log 2>&1
+        /app/x-ui setting -username '{{ .P "panel_user" }}' -password '{{ .P "panel_password" }}' -port {{ .Port }} -listenIP 0.0.0.0 -webBasePath / >/tmp/opsbox-init.log 2>&1
         exec /app/DockerEntrypoint.sh
     volumes:
       - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/etc/x-ui"{{ else }}3xui-data:/etc/x-ui{{ end }}

@@ -1678,7 +1678,7 @@ async function viewDeploy(pkgName, hostId) {
         <div style="height:12px"></div>
         ${(pkg.needsDomain || pkg.optionalDomain) ? `<label>域名${pkg.needsDomain ? '（完整域名，DNS 已解析到这台 VPS）' : '（可选，不填则走 IP:端口）'}</label>
           <input id="fDomain" value="${esc(mem.domain || '')}" placeholder="如 git.example.com">
-          <div class="small muted" style="margin-top:4px">${pkg.needsDomain ? "Caddy 会自动申请 Let's Encrypt 证书；80/443 需保持可用。" : "不填：直接 http://IP:端口；填了：Caddy 自动申请证书并走 HTTPS。"}</div>` : `<div class="small muted">该应用不需要域名，只在本机 127.0.0.1 上提供端口。</div>`}
+          <div class="small muted" style="margin-top:4px">${pkg.needsDomain ? "Caddy 会自动申请 Let's Encrypt 证书；80/443 需保持可用。" : "不填：直接 http://IP:端口；填了：Caddy 自动申请证书并走 HTTPS。"}</div>` : (pkg.publicPort ? `<div class="small muted">该应用不需要域名，直接通过 http://服务器IP:端口 访问（明文 HTTP）。</div>` : `<div class="small muted">该应用不需要域名，只在本机 127.0.0.1 上提供端口。</div>`)}
         <div style="height:12px"></div>
         <label>容器端口</label>
         <input id="fPort" type="number" value="${esc(String(mem.port || pkg.port))}" min="1" max="65535">
@@ -1768,12 +1768,16 @@ async function viewAppDetail(id) {
   const adopted = d.kind === 'adopted';
   const project = d.kind === 'project';
   const canOpen = !data.package || data.package.openApp !== false;
-  const tunnelBtn = canOpen && d.port > 0
+  const publicPort = !!(data.package && data.package.publicPort);
+  const directBtn = canOpen && publicPort && !d.domain && host && d.port > 0
+    ? `<a class="btn" href="http://${esc(host.ip)}:${d.port}/" target="_blank" rel="noopener">打开应用 ↗</a>`
+    : '';
+  const tunnelBtn = canOpen && d.port > 0 && !(publicPort && !d.domain)
     ? `<button class="btn${d.domain ? ' ghost' : ''}" data-act="openTunnel" data-id="${d.id}">${d.domain ? 'SSH 隧道' : '打开应用（SSH 隧道）'}</button>`
     : '';
   const openBtn = !canOpen ? '' : d.domain
     ? `<a class="btn" href="https://${esc(d.domain)}/" target="_blank" rel="noopener">打开应用 ↗</a>${tunnelBtn}`
-    : tunnelBtn;
+    : (directBtn || tunnelBtn);
   $('#view').innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(pt(d.pkgTitle))}</h1>
       <div class="page-sub">${project ? 'Compose 项目' : adopted ? '接管容器' : esc(d.pkg)}${d.version ? ' · ' + (d.version === 'latest' ? 'latest' : 'v' + esc(d.version)) : ''} · ${host ? esc(host.alias) : '主机已删除'}</div></div>

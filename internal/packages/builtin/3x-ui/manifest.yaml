@@ -2,12 +2,13 @@ name: 3x-ui
 title: 3x-ui
 version: "3.13.0"
 category: 网络 / 代理
-description: 3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络，面板仅监听 127.0.0.1，可绑定域名由 Caddy 提供 HTTPS 或走 SSH 隧道访问；代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。面板端口与监听地址由 OpsBox 部署端口决定（默认 2053，仅 127.0.0.1），请勿在 3x-ui 面板设置里修改端口；如需更换端口，请在 OpsBox 用新端口重新部署。
+description: 3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络，不绑定域名，直接通过 http://服务器IP:端口 访问面板（明文 HTTP，不走 Caddy 也不是 SSH 隧道）；部署时会用 UFW 放行面板端口（还需在云安全组放行）；代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。面板端口与监听地址由 OpsBox 部署端口决定（默认 2053，监听 0.0.0.0），请勿在 3x-ui 面板设置里修改端口；如需更换端口，请在 OpsBox 用新端口重新部署。请务必使用强密码，并尽量限制面板端口的来源 IP。
 image: ghcr.io/mhsanaei/3x-ui:v3.13.0
 container: opsbox-3x-ui
 port: 2053
 needs_domain: false
-optional_domain: true
+optional_domain: false
+public_port: true
 memory_mb: 512
 params:
   - key: panel_user
@@ -31,3 +32,5 @@ health:
   type: http
   path: /
   timeout_seconds: 180
+post:
+  - ufw allow {{ .Port }}/tcp 2>/dev/null || true

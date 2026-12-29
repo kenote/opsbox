@@ -1,0 +1,28 @@
+services:
+  3x-ui:
+    image: '{{ .Image }}'
+    container_name: '{{ .Container }}'
+    restart: unless-stopped
+    network_mode: host
+    tty: true
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      XRAY_VMESS_AEAD_FORCED: "false"
+      XUI_ENABLE_FAIL2BAN: "true"
+      XUI_INIT_WEB_BASE_PATH: "/"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        /app/x-ui setting -username '{{ .P "panel_user" }}' -password '{{ .P "panel_password" }}' -port {{ .Port }} -listenIP 127.0.0.1 -webBasePath / >/tmp/opsbox-init.log 2>&1
+        exec /app/DockerEntrypoint.sh
+    volumes:
+      - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/etc/x-ui"{{ else }}3xui-data:/etc/x-ui{{ end }}
+      - 3xui-cert:/root/cert
+    labels:
+      opsbox.managed: "true"
+
+volumes:
+  3xui-data:
+  3xui-cert:

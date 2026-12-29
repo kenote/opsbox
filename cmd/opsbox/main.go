@@ -26,7 +26,7 @@ import (
 	"github.com/kenote/opsbox/web"
 )
 
-var version = "0.10.12"
+var version = "0.10.13"
 
 func main() {
 	tunnelIdle := flag.Duration("tunnel-idle", 30*time.Minute, "SSH tunnel idle timeout")

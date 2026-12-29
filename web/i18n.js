@@ -427,6 +427,7 @@
     '站点已删除': 'Site deleted',
     '主机名不合法': 'Invalid hostname',
     '先添加主机': 'Add a host first',
+    '没有可用的 SSH 主机（FTP 主机仅做文件管理），': 'No SSH hosts available (FTP hosts are for file management only). ',
     '正在建立 SSH 隧道…': 'Establishing SSH tunnel…',
     '令牌已复制': 'Token copied',
     '已轮换，新令牌已写入地址栏': 'Rotated; the new token is in the address bar',
@@ -1182,7 +1183,7 @@
     '项目配置 ·': 'Project config ·',
   });
   Object.assign(EN, {
-    '本机浏览器会自动记住已填写内容（含密码）· ': 'This browser remembers what you entered (including passwords) · ',
+    '本机浏览器会自动记住已填写内容（含密码）·': 'This browser remembers what you entered (including passwords) · ',
     '已清除记住的填写内容': 'Cleared remembered form values',
   });
   Object.assign(EN, {

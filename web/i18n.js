@@ -1248,6 +1248,12 @@
     "自动生成，WordPress 与内置数据库之间的连接密码": "Generated automatically; password between WordPress and its built-in database",
   });
   Object.assign(EN, {
+    '还没有主机': 'No hosts yet',
+    '还没有主机，点右上角「添加主机」开始': 'No hosts yet — click "Add Host" in the top right to start',
+    '还没有主机。先在「主机」页添加一台 VPS（需要该机器的 SSH 账号），然后回来继续。': 'No hosts yet. Add a VPS on the Hosts page (you need its SSH account), then come back to continue.',
+    '▦ 网格': '▦ Grid',
+    '☰ 列表': '☰ List',
+    '还没有主机。先在「主机」页添加一台 VPS（需要该机器的 SSH 账号），然后回来部署应用。': 'No hosts yet. Add a VPS on the Hosts page (you need its SSH account), then come back to deploy apps.',
     '网络 / 代理': 'Network / Proxy',
     '面板用户名': 'Panel username',
     '面板密码': 'Panel password',

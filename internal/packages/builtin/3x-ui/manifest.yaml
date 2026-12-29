@@ -2,7 +2,7 @@ name: 3x-ui
 title: 3x-ui
 version: "3.13.0"
 category: 网络 / 代理
-description: 3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络，不绑定域名，直接通过 http://服务器IP:端口 访问面板（明文 HTTP，不走 Caddy 也不是 SSH 隧道）；部署时会用 UFW 放行面板端口（还需在云安全组放行）；代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。面板端口与监听地址由 OpsBox 部署端口决定（默认 2053，监听 0.0.0.0），请勿在 3x-ui 面板设置里修改端口；如需更换端口，请在 OpsBox 用新端口重新部署。请务必使用强密码，并尽量限制面板端口的来源 IP。
+description: 3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络，不绑定域名，直接通过 http://服务器IP:端口 访问面板（默认明文 HTTP，可在部署参数里选面板自签 HTTPS；不走 Caddy 也不是 SSH 隧道）。选 HTTPS 时会在容器内用 openssl 生成 10 年有效的自签 IP 证书（/root/cert/panel.crt），浏览器首次访问会提示证书不受信任，手动放行即可；部署时会用 UFW 放行面板端口（还需在云安全组放行）；代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。面板端口与监听地址由 OpsBox 部署端口决定（默认 2053，监听 0.0.0.0），请勿在 3x-ui 面板设置里修改端口；如需更换端口，请在 OpsBox 用新端口重新部署。请务必使用强密码，并尽量限制面板端口的来源 IP。
 image: ghcr.io/mhsanaei/3x-ui:v3.13.0
 container: opsbox-3x-ui
 port: 2053
@@ -24,6 +24,16 @@ params:
     required: true
     help: 自动生成；只允许字母、数字、点、下划线、@、#、%、+、短横线（8-64 位）
     pattern: ^[A-Za-z0-9._@#%+-]{8,64}$
+  - key: panel_https
+    label: 面板 HTTPS
+    default: "false"
+    pattern: ^(true|false)$
+    options:
+      - value: "false"
+        label: HTTP（明文，默认）
+      - value: "true"
+        label: HTTPS（自签证书）
+    help: 选 HTTPS 时在容器内生成自签 IP 证书并让面板监听 HTTPS；浏览器首次访问会提示证书不受信任，手动放行即可
   - key: data_dir
     label: 数据目录（可选）
     help: 留空使用 Docker 卷；填绝对路径（如 /mnt/data/3x-ui）把面板数据库放到该目录
@@ -32,5 +42,6 @@ health:
   type: http
   path: /
   timeout_seconds: 180
+  tls_param: panel_https
 post:
   - ufw allow {{ .Port }}/tcp 2>/dev/null || true

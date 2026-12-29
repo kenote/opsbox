@@ -47,6 +47,7 @@ type Health struct {
 	Path           string `yaml:"path" json:"path,omitempty"`
 	TimeoutSeconds int    `yaml:"timeout_seconds" json:"timeout_seconds,omitempty"` // 默认 150，范围 30-900
 	DomainHost     bool   `yaml:"domain_host" json:"domain_host,omitempty"`         // 用部署域名作 Host 头做健康检查（应用校验 Origin/Host 时需要）
+	TLSParam       string `yaml:"tls_param" json:"tls_param,omitempty"`             // 该部署参数为 true 时健康检查走 https（忽略自签证书）
 }
 
 type Manifest struct {

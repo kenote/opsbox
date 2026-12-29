@@ -234,7 +234,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 	if container == "" {
 		container = "opsbox-" + pkg.Name
 	}
-	if err := waitHealthy(ctx, client, container, port, pkg.Health, t, req.Domain); err != nil {
+	if err := waitHealthy(ctx, client, container, port, pkg.Health, t, req.Domain, params); err != nil {
 		return err
 	}
 
@@ -268,7 +268,7 @@ func (d *Deployer) run(ctx context.Context, req Request, pkg *packages.Package, 
 			if err := streamCmd(client, fmt.Sprintf("docker restart %s", shellQuote(container)), t); err != nil {
 				return fmt.Errorf("重启容器失败：%v", err)
 			}
-			if err := waitHealthy(ctx, client, container, port, pkg.Health, t, req.Domain); err != nil {
+			if err := waitHealthy(ctx, client, container, port, pkg.Health, t, req.Domain, params); err != nil {
 				return err
 			}
 		}
@@ -389,7 +389,16 @@ func (d *Deployer) installSite(c *ssh.Client, pkg *packages.Package, domain stri
 	return nil
 }
 
-func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int, h packages.Health, t *task.Task, domain string) error {
+// paramTruthy 判断部署参数是否为真值（用于按参数切换健康检查协议等）。
+func paramTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "1", "yes", "on", "https":
+		return true
+	}
+	return false
+}
+
+func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int, h packages.Health, t *task.Task, domain string, params map[string]string) error {
 	t.Log("等待健康检查…")
 	timeout := h.TimeoutSeconds
 	if timeout <= 0 {
@@ -435,9 +444,13 @@ func waitHealthy(ctx context.Context, c *ssh.Client, container string, port int,
 				t.Logf("容器 %s 运行中", container)
 				return nil
 			}
-			curl := fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' -m 3 http://127.0.0.1:%d%s", port, h.Path)
+			scheme, insecure := "http", ""
+			if h.TLSParam != "" && paramTruthy(params[h.TLSParam]) {
+				scheme, insecure = "https", " -k"
+			}
+			curl := fmt.Sprintf("curl -s%s -o /dev/null -w '%%{http_code}' -m 3 %s://127.0.0.1:%d%s", insecure, scheme, port, h.Path)
 			if h.DomainHost && domain != "" {
-				curl = fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' -m 3 -H %s -H 'X-Forwarded-Proto: https' http://127.0.0.1:%d%s", shellQuote("Host: "+domain), port, h.Path)
+				curl = fmt.Sprintf("curl -s%s -o /dev/null -w '%%{http_code}' -m 3 -H %s -H 'X-Forwarded-Proto: https' %s://127.0.0.1:%d%s", insecure, shellQuote("Host: "+domain), scheme, port, h.Path)
 			}
 			code := strings.TrimSpace(sshx.RunSoft(c, curl))
 			if n, err := strconv.Atoi(code); err == nil && ((n >= 200 && n < 400) || n == 401) {
@@ -717,7 +730,8 @@ func (d *Deployer) Restart(ctx context.Context, depID, passphrase string) (*task
 			if err != nil {
 				return err
 			}
-			return waitHealthy(context.Background(), client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain)
+			params, _ := d.decryptParams(dep)
+			return waitHealthy(context.Background(), client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain, params)
 		}()
 		status, msg := "done", ""
 		if err != nil {
@@ -891,11 +905,11 @@ func (d *Deployer) upgradeRun(ctx context.Context, dep *store.Deployment, host *
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
 		return fmt.Errorf("启动失败：%v", err)
 	}
-	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); err != nil {
+	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain, params); err != nil {
 		t.Log("升级后健康检查失败，正在恢复升级前的版本…")
 		if werr := writeRemote(client, composePath, cur, "600"); werr == nil {
 			if uerr := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); uerr == nil {
-				if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); herr != nil {
+				if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain, params); herr != nil {
 					t.Logf("恢复失败：%v", herr)
 				} else {
 					t.Log("已恢复升级前版本")
@@ -969,6 +983,7 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 	defer client.Close()
 	composePath := path.Join(dep.Dir, "compose.yaml")
 	cur, _ := sshx.Run(client, "cat "+shellQuote(composePath))
+	params := DecryptParams(d.Store, dep)
 	t.Logf("回滚到 %s（%s）", ver.Image, time.Unix(ver.CreatedAt, 0).Format("2006-01-02 15:04"))
 	if err := writeRemote(client, composePath, ver.Compose, "600"); err != nil {
 		return err
@@ -983,12 +998,12 @@ func (d *Deployer) rollbackRun(ctx context.Context, dep *store.Deployment, host 
 	if err := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); err != nil {
 		return fmt.Errorf("启动失败：%v", err)
 	}
-	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); err != nil {
+	if err := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain, params); err != nil {
 		if strings.TrimSpace(cur) != "" {
 			t.Log("回滚失败，正在恢复回滚前的版本…")
 			if werr := writeRemote(client, composePath, cur, "600"); werr == nil {
 				if uerr := streamCmd(client, fmt.Sprintf("cd %s && docker compose up -d --remove-orphans", shellQuote(dep.Dir)), t); uerr == nil {
-					if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain); herr != nil {
+					if herr := waitHealthy(ctx, client, pkg.Container, dep.Port, pkg.Health, t, dep.Domain, params); herr != nil {
 						t.Logf("恢复失败：%v", herr)
 					} else {
 						t.Log("已恢复回滚前版本")

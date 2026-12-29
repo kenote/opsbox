@@ -15,7 +15,16 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        /app/x-ui setting -username '{{ .P "panel_user" }}' -password '{{ .P "panel_password" }}' -port {{ .Port }} -listenIP 0.0.0.0 -webBasePath / >/tmp/opsbox-init.log 2>&1
+        mkdir -p /root/cert
+        if [ '{{ .P "panel_https" }}' = 'true' ]; then
+          if [ ! -s /root/cert/panel.crt ] || [ ! -s /root/cert/panel.key ]; then
+            openssl req -x509 -newkey rsa:2048 -nodes -keyout /root/cert/panel.key -out /root/cert/panel.crt -days 3650 -subj "/CN={{ .Host }}" -addext "subjectAltName=IP:{{ .Host }}" >>/tmp/opsbox-init.log 2>&1
+          fi
+          /app/x-ui setting -username '{{ .P "panel_user" }}' -password '{{ .P "panel_password" }}' -port {{ .Port }} -listenIP 0.0.0.0 -webBasePath / -webCert /root/cert/panel.crt -webCertKey /root/cert/panel.key >/tmp/opsbox-init.log 2>&1
+        else
+          /app/x-ui setting -username '{{ .P "panel_user" }}' -password '{{ .P "panel_password" }}' -port {{ .Port }} -listenIP 0.0.0.0 -webBasePath / >/tmp/opsbox-init.log 2>&1
+          /app/x-ui cert -reset >>/tmp/opsbox-init.log 2>&1
+        fi
         exec /app/DockerEntrypoint.sh
     volumes:
       - {{ if .P "data_dir" }}"{{ .P "data_dir" }}:/etc/x-ui"{{ else }}3xui-data:/etc/x-ui{{ end }}

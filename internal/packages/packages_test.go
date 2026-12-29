@@ -1082,8 +1082,17 @@ func Test3xUIRender(t *testing.T) {
 	if err != nil {
 		t.Fatalf("找不到 3x-ui 包: %v", err)
 	}
-	if p.NeedsDomain || p.OptionalDomain || !p.PublicPort || p.Port != 2053 || p.Container != "opsbox-3x-ui" || p.Health.Type != "http" || p.Health.Path != "/" {
+	if p.NeedsDomain || p.OptionalDomain || !p.PublicPort || p.Port != 2053 || p.Container != "opsbox-3x-ui" || p.Health.Type != "http" || p.Health.Path != "/" || p.Health.TLSParam != "panel_https" {
 		t.Fatalf("3x-ui 元数据错误: %+v", p)
+	}
+	httpsParam := false
+	for _, pr := range p.Params {
+		if pr.Key == "panel_https" && len(pr.Options) == 2 {
+			httpsParam = true
+		}
+	}
+	if !httpsParam {
+		t.Fatalf("3x-ui 缺少 panel_https 选项参数")
 	}
 	out, err := p.Render(RenderCtx{Port: 2053, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "admin", "panel_password": "pw12345678"}})
 	if err != nil {
@@ -1106,6 +1115,10 @@ func Test3xUIRender(t *testing.T) {
 		"exec /app/DockerEntrypoint.sh",
 		"3xui-data:/etc/x-ui",
 		"3xui-cert:/root/cert",
+		"openssl req -x509",
+		"-subj \"/CN=203.0.113.10\" -addext \"subjectAltName=IP:203.0.113.10\"",
+		"-webCert /root/cert/panel.crt -webCertKey /root/cert/panel.key",
+		"/app/x-ui cert -reset",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("3x-ui compose 缺少 %q\n%s", want, out)
@@ -1117,5 +1130,12 @@ func Test3xUIRender(t *testing.T) {
 	}
 	if !strings.Contains(out2, "\"/mnt/data/3x-ui:/etc/x-ui\"") || !strings.Contains(out2, "-port 2054") {
 		t.Errorf("3x-ui data_dir/port 未正确渲染:\n%s", out2)
+	}
+	out3, err := p.Render(RenderCtx{Port: 2053, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "admin", "panel_password": "pw12345678", "panel_https": "true"}})
+	if err != nil {
+		t.Fatalf("渲染 3x-ui(https) 失败: %v", err)
+	}
+	if !strings.Contains(out3, "if [ 'true' = 'true' ]") {
+		t.Errorf("panel_https=true 未渲染出 HTTPS 分支:\n%s", out3)
 	}
 }

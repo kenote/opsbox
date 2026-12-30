@@ -132,7 +132,7 @@ A package is `manifest.yaml` + `compose.yaml.tmpl`; template variables include `
 | `wordpress` | WordPress with MariaDB: the classic blog/CMS with the largest theme and plugin ecosystem, first visit runs the install wizard |
 | `lskypro` | Lsky Pro image hosting (PHP + MySQL): auto-installs and creates the admin; HTTPS with a domain, IP:port otherwise |
 | `svn` | Subversion server over HTTP (Apache httpd + mod_dav_svn, port 80 exposed on a chosen host port): auto-creates `repo`, Basic auth; repositories and global users can be managed from the app detail page (add/delete repos, add/remove users, change passwords) |
-| `3x-ui` | 3x-ui (Xray multi-protocol panel, VLESS/VMess/Trojan/Shadowsocks/Reality): host network, panel on 127.0.0.1 only (default port 2053, SSH tunnel or domain), import/export subscription; open inbound proxy ports yourself |
+| `3x-ui` | 3x-ui (Xray multi-protocol panel: VLESS/VMess/Trojan/Shadowsocks/Reality): host network; with a domain Caddy reverse-proxies it over HTTPS (panel on 127.0.0.1), without a domain the panel is served directly at plain `http://IP:port` (no SSL tunnel); import/export subscription; open inbound proxy ports yourself |
 
 ## Repository layout
 

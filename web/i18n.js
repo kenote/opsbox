@@ -1268,6 +1268,10 @@
     '选 HTTPS 时在容器内生成自签 IP 证书并让面板监听 HTTPS；浏览器首次访问会提示证书不受信任，手动放行即可': 'When enabled, a self-signed IP certificate is generated in the container and the panel serves HTTPS; browsers will warn the certificate is untrusted on first visit — accept it manually.',
     '该应用不需要域名，直接通过 http://服务器IP:端口 访问（明文 HTTP）。': 'No domain needed — open directly at http://<server IP>:<port> (plain HTTP).',
   });
+  Object.assign(EN, {
+    '登录 3x-ui 面板（域名或 IP:端口）时使用': 'Used to sign in to the 3x-ui panel (domain or IP:port)',
+    '3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络。填了域名：由 Caddy 反向代理并自动申请 HTTPS 证书，面板仅监听 127.0.0.1；不填域名：直接通过 http://服务器IP:端口 以明文 HTTP 访问面板（不用 SSL 隧道；部署时用 UFW 放行面板端口，还需在云安全组放行）。代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。面板端口与监听地址由 OpsBox 部署端口决定（默认 2053），请勿在 3x-ui 面板设置里修改端口；如需更换端口，请在 OpsBox 用新端口重新部署。请务必使用强密码，并尽量限制面板端口的来源 IP。': '3x-ui is an Xray panel supporting VLESS / VMess / Trojan / Shadowsocks / Reality and more. It uses host networking. With a domain: Caddy reverse-proxies the panel and issues HTTPS automatically, and the panel listens on 127.0.0.1 only. Without a domain: open http://SERVER_IP:PORT directly over plain HTTP (no SSL tunnel; deployment opens the panel port in UFW — also allow it in your cloud security group). Open proxy inbound ports yourself in the firewall / cloud security group (avoid Caddy’s 80/443 — prefer a high port such as 8443). The panel port and listen address are controlled by the OpsBox deployment port (default 2053) — do not change them inside the 3x-ui panel settings; to use another port, redeploy from OpsBox with the new port. Use a strong password and restrict source IPs where possible.',
+  });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
     '德国': 'Germany', '英国': 'United Kingdom', '法国': 'France', '加拿大': 'Canada', '澳大利亚': 'Australia',

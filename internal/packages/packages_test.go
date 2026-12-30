@@ -1082,17 +1082,13 @@ func Test3xUIRender(t *testing.T) {
 	if err != nil {
 		t.Fatalf("找不到 3x-ui 包: %v", err)
 	}
-	if p.NeedsDomain || p.OptionalDomain || !p.PublicPort || p.Port != 2053 || p.Container != "opsbox-3x-ui" || p.Health.Type != "http" || p.Health.Path != "/" || p.Health.TLSParam != "panel_https" {
+	if p.NeedsDomain || !p.OptionalDomain || !p.PublicPort || p.Port != 2053 || p.Container != "opsbox-3x-ui" || p.Health.Type != "http" || p.Health.Path != "/" || p.Health.TLSParam != "" {
 		t.Fatalf("3x-ui 元数据错误: %+v", p)
 	}
-	httpsParam := false
 	for _, pr := range p.Params {
-		if pr.Key == "panel_https" && len(pr.Options) == 2 {
-			httpsParam = true
+		if pr.Key == "panel_https" {
+			t.Fatalf("3x-ui 不应再有 panel_https 参数")
 		}
-	}
-	if !httpsParam {
-		t.Fatalf("3x-ui 缺少 panel_https 选项参数")
 	}
 	out, err := p.Render(RenderCtx{Port: 2053, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "admin", "panel_password": "pw12345678"}})
 	if err != nil {
@@ -1114,14 +1110,15 @@ func Test3xUIRender(t *testing.T) {
 		"-username 'admin' -password 'pw12345678'",
 		"exec /app/DockerEntrypoint.sh",
 		"3xui-data:/etc/x-ui",
-		"3xui-cert:/root/cert",
-		"openssl req -x509",
-		"-subj \"/CN=203.0.113.10\" -addext \"subjectAltName=IP:203.0.113.10\"",
-		"-webCert /root/cert/panel.crt -webCertKey /root/cert/panel.key",
 		"/app/x-ui cert -reset",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("3x-ui compose 缺少 %q\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"openssl req", "-webCert", "panel_https", "3xui-cert"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("3x-ui compose 不应包含 %q\n%s", bad, out)
 		}
 	}
 	out2, err := p.Render(RenderCtx{Port: 2054, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "root", "panel_password": "pw12345678", "data_dir": "/mnt/data/3x-ui"}})
@@ -1131,11 +1128,14 @@ func Test3xUIRender(t *testing.T) {
 	if !strings.Contains(out2, "\"/mnt/data/3x-ui:/etc/x-ui\"") || !strings.Contains(out2, "-port 2054") {
 		t.Errorf("3x-ui data_dir/port 未正确渲染:\n%s", out2)
 	}
-	out3, err := p.Render(RenderCtx{Port: 2053, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "admin", "panel_password": "pw12345678", "panel_https": "true"}})
+	out3, err := p.Render(RenderCtx{Domain: "panel.example.com", Port: 2053, Host: "203.0.113.10", Container: p.Container, Image: p.Image, Params: map[string]string{"panel_user": "admin", "panel_password": "pw12345678"}})
 	if err != nil {
-		t.Fatalf("渲染 3x-ui(https) 失败: %v", err)
+		t.Fatalf("渲染 3x-ui(domain) 失败: %v", err)
 	}
-	if !strings.Contains(out3, "if [ 'true' = 'true' ]") {
-		t.Errorf("panel_https=true 未渲染出 HTTPS 分支:\n%s", out3)
+	if !strings.Contains(out3, "-port 2053 -listenIP 127.0.0.1 -webBasePath /") {
+		t.Errorf("填域名时应只监听 127.0.0.1（由 Caddy 反代）:\n%s", out3)
+	}
+	if strings.Contains(out3, "listenIP 0.0.0.0") {
+		t.Errorf("填域名时不应监听 0.0.0.0:\n%s", out3)
 	}
 }

@@ -21,7 +21,7 @@ func (s *Server) rustDeskInfo(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "部署记录不存在")
 		return
 	}
-	if dep.Pkg != "rustdesk" {
+	if !deploy.PkgMatches(dep.Pkg, "rustdesk") {
 		writeErr(w, http.StatusBadRequest, "该应用不是 RustDesk 中继")
 		return
 	}

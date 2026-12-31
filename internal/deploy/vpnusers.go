@@ -19,7 +19,7 @@ func (d *Deployer) VPNUsers(ctx context.Context, depID string) ([]packages.VPNUs
 	if err != nil {
 		return nil, errors.New("部署不存在")
 	}
-	if dep.Pkg != "l2tp" {
+	if !PkgMatches(dep.Pkg, "l2tp") {
 		return nil, errors.New("该应用不是 L2TP/IPsec VPN")
 	}
 	params, err := d.decryptParams(dep)
@@ -46,7 +46,7 @@ func (d *Deployer) VPNConfig(ctx context.Context, depID string) (*VPNConfig, err
 	if err != nil {
 		return nil, errors.New("部署不存在")
 	}
-	if dep.Pkg != "l2tp" {
+	if !PkgMatches(dep.Pkg, "l2tp") {
 		return nil, errors.New("该应用不是 L2TP/IPsec VPN")
 	}
 	params, err := d.decryptParams(dep)
@@ -71,7 +71,7 @@ func (d *Deployer) SyncVPNUsers(ctx context.Context, depID string, users []packa
 	if err != nil {
 		return errors.New("部署不存在")
 	}
-	if dep.Pkg != "l2tp" {
+	if !PkgMatches(dep.Pkg, "l2tp") {
 		return errors.New("该应用不是 L2TP/IPsec VPN")
 	}
 	host, err := d.Store.GetHost(ctx, dep.HostID)

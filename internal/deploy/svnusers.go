@@ -33,7 +33,7 @@ func (d *Deployer) svnClient(ctx context.Context, depID, passphrase string) (*st
 	if err != nil {
 		return nil, nil, nil, errors.New("部署不存在")
 	}
-	if dep.Pkg != "svn" {
+	if !PkgMatches(dep.Pkg, "svn") {
 		return nil, nil, nil, errors.New("该应用不是 SVN 服务器")
 	}
 	host, err := d.Store.GetHost(ctx, dep.HostID)

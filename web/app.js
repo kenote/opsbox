@@ -1767,6 +1767,9 @@ async function viewAppDetail(id) {
   setTopActions('');
   const adopted = d.kind === 'adopted';
   const project = d.kind === 'project';
+  // 从 project.json 同步来的同名内置应用（project:<name>）按内置应用包展示同样的入口，
+  // 避免与原生部署（pkg=<name>）出现「少用户管理/查看参数、多 SSH 隧道」等不一致。
+  const basePkg = String(d.pkg || '').replace(/^project:/, '');
   const canOpen = !data.package || data.package.openApp !== false;
   const publicPort = !!(data.package && data.package.publicPort);
   const directBtn = canOpen && publicPort && !d.domain && host && d.port > 0
@@ -1785,13 +1788,13 @@ async function viewAppDetail(id) {
         ${openBtn}
         ${d.hostId && host ? `<button class="btn ghost" data-act="openHost" data-id="${esc(d.hostId)}">返回主机</button>` : ''}
         ${data.package && data.package.clientUrl ? `<a class="btn ghost" href="${esc(data.package.clientUrl)}" target="_blank" rel="noopener">下载客户端 ↗</a>` : ''}
-        ${d.pkg === 'rustdesk' ? `<button class="btn" data-act="rsInfo" data-id="${d.id}">中继信息</button>` : ''}
-        ${d.pkg === 'l2tp' ? `<button class="btn" data-act="vpnConfig" data-id="${d.id}">连接配置</button>
+        ${basePkg === 'rustdesk' ? `<button class="btn" data-act="rsInfo" data-id="${d.id}">中继信息</button>` : ''}
+        ${basePkg === 'l2tp' ? `<button class="btn" data-act="vpnConfig" data-id="${d.id}">连接配置</button>
         <button class="btn" data-act="vpnUsers" data-id="${d.id}">VPN 用户</button>` : ''}
-        ${d.pkg === 'svn' ? `<button class="btn" data-act="svnUsers" data-id="${d.id}">SVN 用户</button>` : ''}
+        ${basePkg === 'svn' ? `<button class="btn" data-act="svnUsers" data-id="${d.id}">SVN 用户</button>` : ''}
         <button class="btn" data-act="upgradeDep" data-id="${d.id}">升级</button>
         <button class="btn ghost" data-act="depVersions" data-id="${d.id}">版本历史</button>
-        ${!String(d.pkg || '').startsWith('project:') ? `<button class="btn ghost" data-act="depParams" data-id="${d.id}">查看参数</button>` : ''}
+        ${!project || data.package ? `<button class="btn ghost" data-act="depParams" data-id="${d.id}">查看参数</button>` : ''}
         <button class="btn" data-act="restartDep" data-id="${d.id}">重启</button>
         <button class="btn ghost" data-act="delDep" data-id="${d.id}">移除记录</button>
       </div></div>
@@ -4446,13 +4449,16 @@ async function depParamsDialog(id) {
       <td>${esc(pt(p.label || p.key))}<div class="small muted mono">${esc(p.key)}</div></td>
       <td class="mono small" style="word-break:break-all">${esc(p.value)} <span class="copy" data-copy="${esc(p.value)}">复制</span></td>
     </tr>`).join('');
+  const emptyMsg = data.project
+    ? '该应用是 Compose 项目记录（由 project.json 同步），OpsBox 没有保存它的部署参数。'
+    : '该应用没有保存可显示的参数';
   openModal({
     title: '部署参数',
     wide: true,
     body: rows
       ? `<div class="small muted" style="margin-bottom:10px">以下为部署时保存的参数，包含自动生成的密码/密钥，请妥善保管。</div>
          <div class="table-wrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : '<div class="empty">该应用没有保存可显示的参数</div>',
+      : `<div class="empty">${esc(emptyMsg)}</div>`,
     footer: `<button class="btn" data-close>关闭</button>`,
   });
 }

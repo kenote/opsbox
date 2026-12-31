@@ -205,6 +205,12 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"deployment": d}
 	if pkg, err := packages.Get(d.Pkg); err == nil {
 		out["package"] = pkg.Manifest
+	} else if name := strings.TrimPrefix(d.Pkg, "project:"); name != d.Pkg {
+		// 由 project.json 同步来的同名内置应用记录：也返回应用包清单，
+		// 让详情页的按钮（打开方式、用户管理、查看参数等）与原生部署一致。
+		if pkg, err := packages.Get(name); err == nil {
+			out["package"] = pkg.Manifest
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -228,6 +234,13 @@ func (s *Server) deploymentParams(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "参数格式错误")
 			return
 		}
+	} else {
+		// 项目记录（project:*）没有保存 ParamsEnc，尝试从 compose 环境变量还原。
+		params = deploy.DecryptParams(s.Store, d)
+	}
+	pkg, _ := packages.Get(d.Pkg)
+	if pkg == nil && strings.HasPrefix(d.Pkg, "project:") {
+		pkg, _ = packages.Get(strings.TrimPrefix(d.Pkg, "project:"))
 	}
 	type paramRow struct {
 		Key    string `json:"key"`
@@ -237,7 +250,7 @@ func (s *Server) deploymentParams(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := []paramRow{}
 	seen := map[string]bool{}
-	if pkg, err := packages.Get(d.Pkg); err == nil {
+	if pkg != nil {
 		for _, p := range pkg.Manifest.Params {
 			v, ok := params[p.Key]
 			if !ok || v == "" {
@@ -261,7 +274,7 @@ func (s *Server) deploymentParams(w http.ResponseWriter, r *http.Request) {
 	for _, k := range extra {
 		rows = append(rows, paramRow{k, k, params[k], false})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"params": rows})
+	writeJSON(w, http.StatusOK, map[string]any{"params": rows, "project": strings.HasPrefix(d.Pkg, "project:")})
 }
 
 // deleteDeployment 默认只删本地记录；purge=1 时同时停止并删除容器与应用目录（数据卷保留）。

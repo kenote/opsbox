@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"gopkg.in/yaml.v3"
 
 	"github.com/kenote/opsbox/internal/gateway"
 	"github.com/kenote/opsbox/internal/packages"
@@ -1115,17 +1117,247 @@ func friendly(err error) string {
 // DecryptParams 解密部署参数（供接口展示非敏感字段时使用）。
 func DecryptParams(st *store.Store, dep *store.Deployment) map[string]string {
 	if len(dep.ParamsEnc) == 0 {
-		return map[string]string{}
+		return recoverProjectParams(dep)
 	}
 	plain, err := st.Decrypt(dep.ParamsEnc)
 	if err != nil {
-		return map[string]string{}
+		return recoverProjectParams(dep)
 	}
 	var m map[string]string
 	if json.Unmarshal([]byte(plain), &m) != nil {
-		return map[string]string{}
+		return recoverProjectParams(dep)
+	}
+	if len(m) == 0 {
+		if r := recoverProjectParams(dep); len(r) > 0 {
+			return r
+		}
 	}
 	return m
+}
+
+// PkgMatches 判断部署对应的应用包名：既接受原生部署（pkg=name），
+// 也接受从 project.json 同步来的同名 Compose 项目记录（pkg=project:name）。
+// 这样 SYNC 记录也能复用应用包的用户管理、参数查看等功能。
+func PkgMatches(pkg, name string) bool {
+	return pkg == name || pkg == "project:"+name
+}
+
+// projectComposeEnv 从项目记录 meta 里保存的 compose 内容解析各服务的环境变量、卷与镜像。
+func projectComposeEnv(dep *store.Deployment) (map[string]string, []string, []string) {
+	var meta struct {
+		Compose string `json:"compose"`
+	}
+	if json.Unmarshal([]byte(dep.Meta), &meta) != nil || strings.TrimSpace(meta.Compose) == "" {
+		return nil, nil, nil
+	}
+	var doc struct {
+		Services map[string]struct {
+			Image       string            `yaml:"image"`
+			Environment map[string]string `yaml:"environment"`
+			Volumes     []string          `yaml:"volumes"`
+		} `yaml:"services"`
+	}
+	if yaml.Unmarshal([]byte(meta.Compose), &doc) != nil {
+		return nil, nil, nil
+	}
+	keys := make([]string, 0, len(doc.Services))
+	for k := range doc.Services {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	env := map[string]string{}
+	var vols, images []string
+	for _, k := range keys {
+		svc := doc.Services[k]
+		for ek, ev := range svc.Environment {
+			if _, ok := env[ek]; !ok {
+				env[ek] = ev
+			}
+		}
+		vols = append(vols, svc.Volumes...)
+		if svc.Image != "" {
+			images = append(images, svc.Image)
+		}
+	}
+	return env, vols, images
+}
+
+// bindSourceFor 返回卷列表中挂载到 target 的宿主路径（仅绝对路径绑定）。
+func bindSourceFor(vols []string, target string) string {
+	for _, vol := range vols {
+		parts := strings.SplitN(vol, ":", 2)
+		if len(parts) == 2 && parts[1] == target && strings.HasPrefix(parts[0], "/") {
+			return parts[0]
+		}
+	}
+	return ""
+}
+
+// trimVolSuffix 去掉 data_dir 子目录挂载前缀（如 /mnt/data/joplin/postgres → /mnt/data/joplin）。
+func trimVolSuffix(p, suffix string) string {
+	if suffix != "" && strings.HasSuffix(p, suffix) {
+		return strings.TrimSuffix(p, suffix)
+	}
+	return p
+}
+
+// recoverProjectParams 为没有保存 ParamsEnc 的 Compose 项目记录，从 compose 环境与卷里
+// 还原各内置应用的参数，使用户管理/查看参数与原生部署保持一致。
+func recoverProjectParams(dep *store.Deployment) map[string]string {
+	if !strings.HasPrefix(dep.Pkg, "project:") {
+		return map[string]string{}
+	}
+	name := strings.TrimPrefix(dep.Pkg, "project:")
+	env, vols, images := projectComposeEnv(dep)
+	out := map[string]string{}
+	set := func(key, val string) {
+		if v := strings.TrimSpace(val); v != "" {
+			out[key] = v
+		}
+	}
+	setEnv := func(key, envKey string) { set(key, env[envKey]) }
+	setVol := func(key, target string) { set(key, bindSourceFor(vols, target)) }
+	hasImage := func(substr string) bool {
+		for _, img := range images {
+			if strings.Contains(strings.ToLower(img), substr) {
+				return true
+			}
+		}
+		return false
+	}
+	switch name {
+	case "l2tp":
+		setEnv("ipsec_psk", "VPN_IPSEC_PSK")
+		setEnv("vpn_user", "VPN_USER")
+		setEnv("vpn_password", "VPN_PASSWORD")
+		setEnv("l2tp_net", "VPN_L2TP_NET")
+		setEnv("l2tp_local", "VPN_L2TP_LOCAL")
+		setEnv("l2tp_pool", "VPN_L2TP_POOL")
+		us := strings.Fields(env["VPN_ADDL_USERS"])
+		ps := strings.Fields(env["VPN_ADDL_PASSWORDS"])
+		var lines []string
+		for i := 0; i < len(us) && i < len(ps); i++ {
+			lines = append(lines, us[i]+" "+ps[i])
+		}
+		if len(lines) > 0 {
+			out["add_users"] = strings.Join(lines, "\n")
+		}
+	case "ftp":
+		setEnv("ftp_users", "USERS")
+		setEnv("pasv_min", "MIN_PORT")
+		setEnv("pasv_max", "MAX_PORT")
+		setVol("data_dir", "/ftp")
+	case "3x-ui":
+		setVol("data_dir", "/etc/x-ui")
+	case "bitwarden":
+		setEnv("signups_allowed", "SIGNUPS_ALLOWED")
+		setEnv("admin_token", "ADMIN_TOKEN")
+		setVol("data_dir", "/data")
+	case "gitea":
+		setEnv("ssh_port", "GITEA__server__SSH_PORT")
+		setEnv("secret_key", "GITEA__security__SECRET_KEY")
+		setEnv("disable_registration", "GITEA__service__DISABLE_REGISTRATION")
+		setVol("data_dir", "/data")
+	case "halo":
+		switch {
+		case hasImage("postgres"):
+			out["db_type"] = "postgres"
+		case hasImage("mysql") || hasImage("mariadb"):
+			out["db_type"] = "mysql"
+		default:
+			out["db_type"] = "h2"
+		}
+		if env["POSTGRES_PASSWORD"] != "" {
+			setEnv("db_password", "POSTGRES_PASSWORD")
+		} else {
+			setEnv("db_password", "MYSQL_PASSWORD")
+		}
+		setVol("data_dir", "/root/.halo2")
+	case "hermes-agent":
+		setEnv("dashboard_user", "HERMES_DASHBOARD_BASIC_AUTH_USERNAME")
+		setEnv("dashboard_password", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD")
+		setEnv("dashboard_secret", "HERMES_DASHBOARD_BASIC_AUTH_SECRET")
+		setVol("data_dir", "/opt/data")
+	case "joplin":
+		setEnv("pg_password", "POSTGRES_PASSWORD")
+		set("data_dir", trimVolSuffix(bindSourceFor(vols, "/var/lib/postgresql/data"), "/postgres"))
+	case "lskypro":
+		if env["MYSQL_ROOT_PASSWORD"] != "" {
+			setEnv("db_password", "MYSQL_ROOT_PASSWORD")
+		} else {
+			setEnv("db_password", "MYSQL_PASSWORD")
+		}
+		set("data_dir", trimVolSuffix(bindSourceFor(vols, "/var/www/html"), "/html"))
+	case "mail":
+		setEnv("mail_domain", "DOMAIN")
+		setEnv("admin_password", "INITIAL_ADMIN_PW")
+		setEnv("secret_key", "SECRET_KEY")
+		if rh := strings.TrimSpace(env["RELAYHOST"]); rh != "" {
+			host, port := splitRelayHost(rh)
+			set("relay_host", host)
+			set("relay_port", port)
+		}
+		setEnv("relay_user", "RELAYUSER")
+		setEnv("relay_password", "RELAYPASSWORD")
+		setEnv("subnet", "SUBNET")
+		set("data_dir", trimVolSuffix(bindSourceFor(vols, "/mail"), "/mail"))
+	case "navidrome":
+		setVol("data_dir", "/data")
+		setVol("music_dir", "/music")
+	case "openbot":
+		setVol("data_dir", "/data")
+	case "shiqu":
+		setEnv("admin_email", "SHIQ_ADMIN_EMAIL")
+		setEnv("admin_password", "SHIQ_ADMIN_PASSWORD")
+		setEnv("app_secret", "APP_SECRET")
+		setEnv("cookie_secret", "COOKIE_SECRET")
+		setEnv("aria2_secret", "ARIA2_RPC_SECRET")
+		setEnv("internal_token", "INTERNAL_TOKEN")
+		if db := strings.TrimSpace(env["DATABASE_URL"]); db != "" {
+			if i := strings.Index(db, "://"); i >= 0 {
+				rest := db[i+3:]
+				if at := strings.Index(rest, "@"); at >= 0 {
+					cred := rest[:at]
+					if c := strings.Index(cred, ":"); c >= 0 {
+						set("postgres_password", cred[c+1:])
+					}
+				}
+			}
+		}
+	case "svn":
+		setVol("data_dir", "/var/svn")
+	case "webtop":
+		setEnv("username", "CUSTOM_USER")
+		setEnv("password", "PASSWORD")
+		setVol("data_dir", "/config")
+	case "wireguard":
+		setEnv("wg_host", "WG_HOST")
+		setEnv("admin_password", "PASSWORD")
+		setEnv("wg_port", "WG_PORT")
+		setEnv("default_dns", "WG_DEFAULT_DNS")
+		setEnv("wg_default_address", "WG_DEFAULT_ADDRESS")
+		setEnv("wg_allowed_ips", "WG_ALLOWED_IPS")
+		setEnv("wg_persistent_keepalive", "WG_PERSISTENT_KEEPALIVE")
+		setEnv("wg_device", "WG_DEVICE")
+		setEnv("wg_pre_up", "WG_PRE_UP")
+		setEnv("wg_post_up", "WG_POST_UP")
+		setEnv("wg_pre_down", "WG_PRE_DOWN")
+		setEnv("wg_post_down", "WG_POST_DOWN")
+		setVol("data_dir", "/etc/wireguard")
+	case "wordpress":
+		setEnv("db_password", "WORDPRESS_DB_PASSWORD")
+		setVol("data_dir", "/var/www/html")
+	}
+	return out
+}
+
+// splitRelayHost 拆分 [host]:port / host:port 形式的中继地址。
+func splitRelayHost(v string) (string, string) {
+	if i := strings.LastIndex(v, ":"); i > 0 {
+		host := strings.Trim(v[:i], "[]")
+		return host, v[i+1:]
+	}
+	return v, ""
 }
 
 // toolPkgs 把命令名映射到 apt 包名。

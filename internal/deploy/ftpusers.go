@@ -20,7 +20,7 @@ func (d *Deployer) FTPUsers(ctx context.Context, depID string) ([]packages.FTPUs
 	if err != nil {
 		return nil, errors.New("部署不存在")
 	}
-	if dep.Pkg != "ftp" {
+	if !PkgMatches(dep.Pkg, "ftp") {
 		return nil, errors.New("该应用不是 FTP 服务")
 	}
 	params, err := d.decryptParams(dep)
@@ -38,7 +38,7 @@ func (d *Deployer) SyncFTPUsers(ctx context.Context, depID string, users []packa
 	if err != nil {
 		return errors.New("部署不存在")
 	}
-	if dep.Pkg != "ftp" {
+	if !PkgMatches(dep.Pkg, "ftp") {
 		return errors.New("该应用不是 FTP 服务")
 	}
 	host, err := d.Store.GetHost(ctx, dep.HostID)
@@ -120,6 +120,9 @@ func (d *Deployer) SyncFTPUsers(ctx context.Context, depID string, users []packa
 }
 
 func (d *Deployer) decryptParams(dep *store.Deployment) (map[string]string, error) {
+	if len(dep.ParamsEnc) == 0 {
+		return recoverProjectParams(dep), nil
+	}
 	plain, err := d.Store.Decrypt(dep.ParamsEnc)
 	if err != nil {
 		return nil, errors.New("部署参数读取失败")
@@ -128,6 +131,11 @@ func (d *Deployer) decryptParams(dep *store.Deployment) (map[string]string, erro
 	if strings.TrimSpace(plain) != "" {
 		if err := json.Unmarshal([]byte(plain), &params); err != nil {
 			return nil, errors.New("部署参数解析失败")
+		}
+	}
+	if len(params) == 0 {
+		if r := recoverProjectParams(dep); len(r) > 0 {
+			return r, nil
 		}
 	}
 	return params, nil

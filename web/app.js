@@ -114,7 +114,7 @@ function statusBadge(st) {
     ok: ['ok', '正常'], running: ['blue', '运行中'], deploying: ['blue', '部署中'],
     installing: ['blue', '安装中'], failed: ['bad', '失败'], stopped: ['warn', '已停止'],
     done: ['ok', '完成'], missing: ['warn', '文件缺失'], upgraded: ['ok', '已升级'],
-    offline: ['', '离线'], unknown: ['', '未知'],
+    offline: ['', '离线'], unknown: ['', '未知'], imported: ['warn', '已导入'],
   };
   const [cls, text] = map[st] || ['', st || '未知'];
   return `<span class="badge ${cls}"><i class="dot"></i>${esc(text)}</span>`;
@@ -1456,7 +1456,7 @@ async function viewApps() {
   const filteredDeps = hostFilter ? deps.filter((d) => d.hostId === hostFilter) : deps;
   const tab = S.appsTab === 'deployed' ? 'deployed' : 'packages';
   setCrumb('<b>应用市场</b>');
-  setTopActions('<button class="btn" data-act="adoptService">＋ 接管已有服务</button>');
+  setTopActions(`${tab === 'deployed' ? '<button class="btn ghost" data-act="importDeployments">导入</button><button class="btn ghost" data-act="exportDeployments">导出</button>' : ''}<button class="btn" data-act="adoptService">＋ 接管已有服务</button>`);
   const colors = { gitea: '#3a7d5c', wireguard: '#88171a', 'hermes-agent': '#c96442', shiqu: '#8b5e34' };
   const pkgView = S.pkgView === 'list' ? 'list' : 'grid';
   const pkgIcon = (p) => `<div class="pkg-icon" style="background:${colors[p.name] || '#5b6b85'}">${esc(p.title.slice(0, 1))}</div>`;
@@ -4856,6 +4856,89 @@ document.addEventListener('click', async (e) => {
             setTimeout(() => URL.revokeObjectURL(a.href), 5000);
             closeModal();
             toast('已导出主机列表');
+          } catch (e) { toast('导出失败：' + e.message, 'bad'); }
+        };
+        return;
+      }
+      case 'importDeployments': {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json';
+        inp.onchange = async () => {
+          const f = inp.files[0];
+          if (!f) return;
+          try {
+            const text = await f.text();
+            const parsed = JSON.parse(text);
+            const res = await api('/deployments/import', { method: 'POST', body: parsed });
+            toast(`已导入 ${res.imported} 条，跳过 ${res.skipped} 条`, res.skipped ? 'warn' : 'good');
+            if (res.warnings && res.warnings.length) {
+              openModal({
+                title: '导入结果',
+                wide: true,
+                body: `<div class="small">${res.warnings.map((w) => `<div style="margin:4px 0">• ${esc(w)}</div>`).join('')}</div>`,
+                footer: '<button class="btn" data-close>知道了</button>',
+              });
+            }
+            S.appsTab = 'deployed';
+            viewApps();
+          } catch (e) { toast('导入失败：' + e.message, 'bad'); }
+        };
+        inp.click();
+        return;
+      }
+      case 'exportDeployments': {
+        const deps = S.deployments || [];
+        if (!deps.length) { toast('还没有可导出的部署记录', 'warn'); return; }
+        const m = openModal({
+          title: '导出已部署应用配置',
+          wide: true,
+          body: `<p class="small muted" style="margin-top:0">选择要导出的应用配置，用于备份或迁移到另一台 OpsBox。导入后需要服务器上存在对应的应用目录/容器，OpsBox 只恢复记录与配置，不会自动在服务器上创建容器。</p>
+            <div style="border:1px solid var(--line);border-radius:10px;max-height:280px;overflow:auto;margin:8px 0">
+              <label style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1">
+                <input type="checkbox" id="expDepAll" checked> <b>全选</b>
+                <span class="muted small" id="expDepCount" style="margin-left:auto"></span>
+              </label>
+              ${deps.map((d) => {
+                const h = (S.hosts || []).find((x) => x.id === d.hostId);
+                return `<label style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)">
+                  <input type="checkbox" class="exp-dep" value="${d.id}" checked>
+                  <span>${esc(pt(d.pkgTitle))}</span>
+                  <span class="muted small" style="margin-left:auto">${esc(h ? h.alias : '—')} · ${esc(d.domain || '无域名')} · ${esc(d.kind || 'native')}</span>
+                </label>`;
+              }).join('')}
+            </div>
+            <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="expDepSecrets" checked> 包含密钥/密码等敏感配置（完整迁移需要）</label>
+            <p class="small muted" style="margin-bottom:0">开启后 JSON 中会写入部署参数明文（含自动生成的密码、数据库口令）以及项目/接管应用的 compose 配置；不开启时这些记录无法完整恢复。</p>`,
+          footer: '<button class="btn" data-close>取消</button><button class="btn pri" id="expDepGo">导出 JSON</button>',
+        });
+        const syncDepCount = () => {
+          const all = [...m.querySelectorAll('.exp-dep')];
+          const sel = all.filter((x) => x.checked).length;
+          m.querySelector('#expDepAll').checked = sel === all.length && all.length > 0;
+          m.querySelector('#expDepCount').textContent = sel === all.length ? `已选 ${sel} 条` : `已选 ${sel} / ${all.length} 条`;
+        };
+        m.querySelector('#expDepAll').onchange = (e) => {
+          m.querySelectorAll('.exp-dep').forEach((x) => { x.checked = e.target.checked; });
+          syncDepCount();
+        };
+        m.querySelectorAll('.exp-dep').forEach((x) => { x.onchange = syncDepCount; });
+        syncDepCount();
+        m.querySelector('#expDepGo').onclick = async () => {
+          const sec = m.querySelector('#expDepSecrets').checked;
+          const ids = [...m.querySelectorAll('.exp-dep:checked')].map((x) => x.value);
+          if (!ids.length) { toast('请至少选择一条部署记录', 'warn'); return; }
+          try {
+            const res = await fetch('/api/deployments/export?secrets=' + (sec ? '1' : '0') + '&ids=' + encodeURIComponent(ids.join(',')), { headers: { 'X-OpsBox-Token': S.token } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const blob = await res.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'opsbox-apps-' + Date.now() + '.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            closeModal();
+            toast('已导出已部署应用配置');
           } catch (e) { toast('导出失败：' + e.message, 'bad'); }
         };
         return;

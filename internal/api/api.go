@@ -201,6 +201,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/packages/{name}/export", s.exportPackage)
 		r.Post("/hosts/{id}/bootstrap", s.bootstrapHost)
 
+		r.Get("/deployments/export", s.exportDeployments)
+		r.Post("/deployments/import", s.importDeployments)
 		r.Get("/deployments", s.listDeployments)
 		r.Post("/deployments", s.createDeployment)
 		r.Get("/deployments/{id}", s.getDeployment)

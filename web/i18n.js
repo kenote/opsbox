@@ -1272,6 +1272,14 @@
     '登录 3x-ui 面板（域名或 IP:端口）时使用': 'Used to sign in to the 3x-ui panel (domain or IP:port)',
     '3x-ui 是支持 VLESS / VMess / Trojan / Shadowsocks / Reality 等多协议的 Xray 管理面板；使用宿主机网络。填了域名：由 Caddy 反向代理并自动申请 HTTPS 证书，面板仅监听 127.0.0.1；不填域名：直接通过 http://服务器IP:端口 以明文 HTTP 访问面板（不用 SSL 隧道；部署时用 UFW 放行面板端口，还需在云安全组放行）。代理入站端口需自行在防火墙/云安全组放行（注意与本机 Caddy 的 80/443 冲突，建议用 8443 等高位端口）。面板端口与监听地址由 OpsBox 部署端口决定（默认 2053），请勿在 3x-ui 面板设置里修改端口；如需更换端口，请在 OpsBox 用新端口重新部署。请务必使用强密码，并尽量限制面板端口的来源 IP。': '3x-ui is an Xray panel supporting VLESS / VMess / Trojan / Shadowsocks / Reality and more. It uses host networking. With a domain: Caddy reverse-proxies the panel and issues HTTPS automatically, and the panel listens on 127.0.0.1 only. Without a domain: open http://SERVER_IP:PORT directly over plain HTTP (no SSL tunnel; deployment opens the panel port in UFW — also allow it in your cloud security group). Open proxy inbound ports yourself in the firewall / cloud security group (avoid Caddy’s 80/443 — prefer a high port such as 8443). The panel port and listen address are controlled by the OpsBox deployment port (default 2053) — do not change them inside the 3x-ui panel settings; to use another port, redeploy from OpsBox with the new port. Use a strong password and restrict source IPs where possible.',
     '该应用是 Compose 项目记录（由 project.json 同步），OpsBox 没有保存它的部署参数。': 'This app is a Compose project record synced from project.json; OpsBox did not save its deployment parameters.',
+    '已导入': 'Imported',
+    '导出已部署应用配置': 'Export deployed app configs',
+    '选择要导出的应用配置，用于备份或迁移到另一台 OpsBox。导入后需要服务器上存在对应的应用目录/容器，OpsBox 只恢复记录与配置，不会自动在服务器上创建容器。': 'Select the app configs to export, for backup or migration to another OpsBox. The matching app directory / container must already exist on the server; OpsBox only restores records and settings and will not create containers automatically.',
+    '包含密钥/密码等敏感配置（完整迁移需要）': 'Include secrets and passwords (required for a full migration)',
+    '开启后 JSON 中会写入部署参数明文（含自动生成的密码、数据库口令）以及项目/接管应用的 compose 配置；不开启时这些记录无法完整恢复。': 'When enabled, the JSON contains plaintext deployment parameters (including generated passwords and database credentials) and the compose config of project / adopted apps; without it those records cannot be fully restored.',
+    '已导出已部署应用配置': 'Deployed app configs exported',
+    '还没有可导出的部署记录': 'No deployment records to export',
+    '请至少选择一条部署记录': 'Select at least one deployment record',
   });
   const COUNTRY = {
     '美国': 'United States', '新加坡': 'Singapore', '香港': 'Hong Kong', '日本': 'Japan', '韩国': 'South Korea',
@@ -1446,6 +1454,9 @@
     [/^(\d+) 条规则$/, '$1 rules'],
     [/^(\d+) 个$/, '$1'],
     [/^(.+) 的 SSH 会话已关闭$/, '$1 SSH session closed'],
+    [/^已导入 (\d+) 条，跳过 (\d+) 条$/, (all, a, b) => `Imported ${a}, skipped ${b}`],
+    [/^已选 (\d+) 条$/, (all, n) => `Selected ${n}`],
+    [/^已选 (\d+) \/ (\d+) 条$/, (all, a, b) => `Selected ${a} / ${b}`],
   );
 
   const KEY = 'opsbox.lang';

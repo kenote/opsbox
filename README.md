@@ -18,7 +18,7 @@ A single-user ops tool that runs on your own machine: it reads SSH keys that alr
 | Base environment | One-click install of Docker + Compose, Caddy, UFW and common tools (unzip/zip/tar/rsync) on Ubuntu/Debian; idempotent with live logs |
 | App marketplace | 20 built-in packages (Git, mail, VPN, proxy, blog, cloud, image hosting and more); custom packages can be edited / imported / exported / deleted |
 | Deploy | Pick a host, optional domain (IP:port when empty), port and deploy directory; renders compose, pulls the image, starts containers, runs health checks and init commands, optionally creates a Caddy site |
-| App management | Open apps over SSH tunnels, upgrade / rollback with compose snapshots, version history, view parameters, restart, container logs, clean up deployment records |
+| App management | Open apps over SSH tunnels, upgrade / rollback with compose snapshots, version history, view parameters, restart, container logs, clean up deployment records; export / import deployed app configs for backup or migration |
 | Sites | Manage Caddy sites, upload static-site zips, IP:port sites, directory browsing, IP allow-lists, access logs, UFW port sync |
 | Files | Directory tree, resumable chunked uploads for large files, folder upload, create/rename/move/copy/delete, permissions, tar download, online extraction, system-directory protection |
 | Containers | Start/stop/restart/logs/remove containers, pull and prune images, migrate the data directory, registry mirrors, volumes and networks |
